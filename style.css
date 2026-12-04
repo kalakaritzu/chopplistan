@@ -123,6 +123,8 @@ main.med-guide { padding-bottom: 0; }
 .guidenav { display: flex; gap: 8px; margin-top: auto; position: sticky; bottom: 0; padding: 14px 0 16px; background: var(--bg); }
 .guidenav button[type="submit"] { flex: 1; min-height: 50px; }
 .bred { width: 100%; margin-top: 4px; }
+.skriver .guide section { padding-bottom: 70vh; }
+.skriver .guide textarea { height: 220px; max-height: 32vh; resize: none; }
 .portionsrad { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; }
 .portionsrad input { width: 72px; text-align: center; }
 .ingrad { display: flex; gap: 6px; margin-bottom: 6px; }

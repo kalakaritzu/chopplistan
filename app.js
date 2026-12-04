@@ -332,6 +332,7 @@ function lamna(mal) {
 function rensa() {
   guideBakat = null;
   vy.onscroll = window.onresize = null;
+  if (window.visualViewport) window.visualViewport.onresize = null;
   vy.className = "";
   vy.textContent = "";
   vy.scrollTop = 0;
@@ -848,6 +849,38 @@ function formSida(gammalt) {
     delar, fel,
     el("div", { class: "guidenav" }, bakat, framat));
   form.oninput = function () { andrat = true; };
+
+  // ----- tangentbordet -----
+  // Fältet man skriver i lyfts upp i övre delen av skärmen, där tangentbordet aldrig når.
+  var slutaSkriva;
+  function skrivfalt() {
+    var f = document.activeElement;
+    return f && form.contains(f) && f.matches("textarea, input:not([type=file])") ? f : null;
+  }
+  function lyft(satt) {
+    var f = skrivfalt();
+    if (!f) return;
+    var yta = vy.getBoundingClientRect(), r = f.getBoundingClientRect();
+    var luft = f.tagName === "TEXTAREA" ? 40 : f.closest(".ingrad") ? 130 : 90;
+    var topp = r.top - yta.top, botten = r.bottom - yta.top;
+    if (topp >= 40 && botten <= Math.min(yta.height - 90, 340)) return; // syns redan bra
+    vy.scrollTo({ top: vy.scrollTop + topp - luft, behavior: satt });
+  }
+  // Först mjukt, sedan direkt när tangentbordet är uppe ifall fältet ännu inte kommit på plats.
+  function lyftSnart() { setTimeout(function () { lyft("smooth"); }, 60); setTimeout(function () { lyft("auto"); }, 450); }
+  form.addEventListener("focusin", function () {
+    clearTimeout(slutaSkriva);
+    if (!skrivfalt()) return;
+    vy.classList.add("skriver"); // extra plats under, så att även sista fältet går att lyfta
+    lyftSnart();
+  });
+  form.addEventListener("focusout", function () {
+    // Väntar lite, så att ett tryck på en knapp hinner fram innan sidan ändrar höjd.
+    slutaSkriva = setTimeout(function () { if (!skrivfalt()) vy.classList.remove("skriver"); }, 300);
+  });
+  form.addEventListener("click", function (ev) { if (ev.target === skrivfalt()) lyftSnart(); });
+  window.onresize = lyftSnart;
+  if (window.visualViewport) window.visualViewport.onresize = lyftSnart;
 
   guideBakat = function () {
     if (location.hash === sida) visaSteg((history.state && history.state.steg) || 0, true);
