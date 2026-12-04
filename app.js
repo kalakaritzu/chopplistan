@@ -306,11 +306,35 @@ function fraga(rubrik, text, ja, nej) {
   });
 }
 
+var guideBakat = null; // sätts medan receptformuläret visas
+var malEfterBackning = null;
+
 window.onpopstate = function () {
-  if (stangRuta && !(history.state && history.state.ruta)) stangRuta();
+  if (malEfterBackning) {
+    var mal = malEfterBackning;
+    malEfterBackning = null;
+    location.replace(mal);
+  } else if (stangRuta) {
+    if (!(history.state && history.state.ruta)) stangRuta();
+  } else if (guideBakat) {
+    guideBakat();
+  }
 };
 
-function rensa() { vy.textContent = ""; vy.scrollTop = 0; }
+// Lämnar formuläret utan att dess steg blir kvar i historiken.
+function lamna(mal) {
+  var djup = (history.state && history.state.djup) || 0;
+  if (!djup) { location.replace(mal); return; }
+  malEfterBackning = mal;
+  history.go(-djup);
+}
+
+function rensa() {
+  guideBakat = null;
+  vy.className = "";
+  vy.textContent = "";
+  vy.scrollTop = 0;
+}
 
 function tid(min) {
   if (!min) return "";
@@ -534,10 +558,19 @@ async function andraSida(id, nr) {
   if (r) formSida(r);
 }
 
-// Formuläret för både nytt recept och ändring av ett befintligt.
+// Formuläret för både nytt recept och ändring av ett befintligt, uppdelat i fyra steg.
+var STEG = [
+  ["Om receptet", "Börja med namnet. Resten kan du lämna tomt."],
+  ["Bilder", "Första bilden blir omslaget. Du kan hoppa över det här."],
+  ["Ingredienser", "Mängden i den smala rutan, enhet och vara bredvid."],
+  ["Gör så här", "Beskriv hur man gör, och lägg till en länk om du vill."]
+];
+
 function formSida(gammalt) {
   rensa();
-  var titel = el("input", { id: "titel", maxlength: "120", required: "" });
+  vy.classList.add("med-guide");
+  var sida = location.hash;
+  var titel = el("input", { id: "titel", maxlength: "120" });
   var under = el("input", { id: "under", maxlength: "200" });
   var minuter = el("input", { id: "minuter", type: "number", inputmode: "numeric", min: "1", max: "10000" });
   var taggar = el("input", { id: "taggar", placeholder: "middag, vegetariskt, snabbt" });
@@ -558,23 +591,22 @@ function formSida(gammalt) {
           if (!ingrader.children.length) nyRad({ mangd: "", text: "" });
         });
       } }, "×"));
-    // Enter går vidare i listan i stället för att spara receptet.
+    // Enter går vidare i listan i stället för till nästa steg.
     mangd.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); text.focus(); } };
     text.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); nyRad({ mangd: "", text: "" }).focus(); } };
     ingrader.append(rad);
     if (byggd) tonaIn(rad);
     return mangd;
   }
-  var steg = el("textarea", { id: "steg", rows: "8", maxlength: "20000" });
+  var steg = el("textarea", { id: "steg", rows: "10", maxlength: "20000" });
   var lank = el("input", { id: "lank", inputmode: "url", maxlength: "500", autocapitalize: "off", autocomplete: "off", spellcheck: "false", placeholder: "Klistra in en adress (valfritt)" });
-  var bilder = el("input", { id: "bilder", type: "file", accept: "image/*", multiple: "" });
-  var miniatyrer = el("div", { class: "miniatyrer" });
-  var fel = el("p", { class: "fel" });
-  var spara = el("button", { type: "submit" }, gammalt ? "Spara ändringar" : "Spara recept");
-  var valda = [];
+  var bilder = el("input", { id: "bilder", class: "gomd", type: "file", accept: "image/*", multiple: "" });
+  var bildnat = el("div", { class: "bildnat" });
+  var fel = el("p", { class: "fel", role: "alert" });
+  var valda = []; // nya bilder: { fil, url }
   var behall = gammalt ? gammalt.images.slice() : [];
-  var nuvarande = el("div", { class: "miniatyrer" });
   var tillbaka = gammalt ? "#/r/" + gammalt.id : "#/";
+  var sparar = false;
 
   if (gammalt) {
     titel.value = gammalt.title;
@@ -589,61 +621,148 @@ function formSida(gammalt) {
 
   if (!ingrader.children.length) nyRad({ mangd: "", text: "" });
 
-  function visaValda() {
-    var plats = MAX_BILDER - behall.length;
-    valda = Array.from(bilder.files).slice(0, plats);
-    fel.textContent = bilder.files.length > plats ? "Max " + MAX_BILDER + " bilder. Resten används inte." : "";
-    miniatyrer.textContent = "";
-    valda.forEach(function (f) { miniatyrer.append(bild({ src: URL.createObjectURL(f), alt: "" })); });
+  // ----- bilder -----
+  function bildRuta(src, nummer, taBort) {
+    var figur = el("figure", {},
+      bild({ src: src, alt: "" }),
+      nummer === 0 ? el("figcaption", {}, "Omslag") : null,
+      el("button", { type: "button", "aria-label": "Ta bort bilden", onclick: function () {
+        this.disabled = true;
+        andrat = true;
+        tonaBort(figur).then(function () { taBort(); ritaBilder(); });
+      } }, "×"));
+    return figur;
   }
-  bilder.onchange = visaValda;
 
-  function visaNuvarande() {
-    nuvarande.textContent = "";
-    behall.forEach(function (p) {
-      var figur = el("figure", {},
-        bild({ src: bildUrl(p), alt: "" }),
-        el("button", { type: "button", class: "sekundar", onclick: function () {
-          this.disabled = true;
-          andrat = true;
-          tonaBort(figur).then(function () {
-            behall.splice(behall.indexOf(p), 1);
-            figur.remove();
-            visaValda();
-          });
-        } }, "Ta bort"));
-      nuvarande.append(figur);
+  function ritaBilder() {
+    bildnat.textContent = "";
+    behall.forEach(function (p, i) {
+      bildnat.append(bildRuta(bildUrl(p), i, function () { behall.splice(behall.indexOf(p), 1); }));
     });
+    valda.forEach(function (v, i) {
+      bildnat.append(bildRuta(v.url, behall.length + i, function () { valda.splice(valda.indexOf(v), 1); }));
+    });
+    var antal = behall.length + valda.length;
+    if (antal < MAX_BILDER) {
+      bildnat.append(el("label", { class: "lagg-till", for: "bilder" },
+        el("span", {}, "+"), antal ? "Fler bilder" : "Välj bilder"));
+    }
   }
-  visaNuvarande();
 
-  function falt(text, input) { return [el("label", { for: input.id }, text), input]; }
+  bilder.onchange = function () {
+    var plats = MAX_BILDER - behall.length - valda.length;
+    var nya = Array.from(bilder.files);
+    nya.slice(0, plats).forEach(function (f) { valda.push({ fil: f, url: URL.createObjectURL(f) }); });
+    fel.textContent = nya.length > plats ? "Max " + MAX_BILDER + " bilder. Resten används inte." : "";
+    if (nya.length) andrat = true;
+    bilder.value = "";
+    ritaBilder();
+  };
+  ritaBilder();
 
-  var form = el("form", { onsubmit: async function (ev) {
-    ev.preventDefault();
-    if (!titel.value.trim()) { fel.textContent = "Skriv en titel."; return; }
-    var adress = lankAdress(lank.value);
-    if (adress === null) { fel.textContent = "Länken ser inte ut som en webbadress."; return; }
-    var rader = [], harMangd = false, felMangd = null;
+  // ----- kontroller -----
+  function lasRader() {
+    var r = { rader: [], harMangd: false, felMangd: null };
     Array.from(ingrader.children).forEach(function (rad) {
       var m = rad.querySelector(".mangd").value.trim(), t = rad.querySelector(".vad").value.trim();
       if (!m && !t) return;
-      if (m && Number.isNaN(lasMangd(m))) felMangd = m;
-      if (m) harMangd = true;
-      rader.push(m + "\t" + t);
+      if (m && Number.isNaN(lasMangd(m))) r.felMangd = m;
+      if (m) r.harMangd = true;
+      r.rader.push(m + "\t" + t);
     });
-    if (felMangd !== null) { fel.textContent = "Mängden \"" + felMangd + "\" måste vara ett tal, t.ex. 2, 1,5 eller 1/2. Skriv övrigt i textrutan."; return; }
-    var antal = portioner.value ? Math.round(Number(portioner.value)) : null;
-    if (antal !== null && !(antal >= 1 && antal <= 100)) { fel.textContent = "Antal portioner ska vara mellan 1 och 100."; return; }
-    if (harMangd && !antal) { fel.textContent = "Fyll i hur många portioner mängderna gäller för."; return; }
-    if (rader.join("\n").length > 5000) { fel.textContent = "Ingredienslistan är för lång."; return; }
+    return r;
+  }
+
+  function antalPortioner() { return portioner.value ? Math.round(Number(portioner.value)) : null; }
+
+  // Felet på ett steg, eller "" om det går bra.
+  function kontrollera(n) {
+    if (n === 0) {
+      if (!titel.value.trim()) return "Skriv en titel.";
+      var min = Number(minuter.value);
+      if (minuter.value && !(min >= 1 && min <= 10000)) return "Tiden ska vara mellan 1 och 10000 minuter.";
+    }
+    if (n === 2) {
+      var r = lasRader(), antal = antalPortioner();
+      if (r.felMangd !== null) return "Mängden \"" + r.felMangd + "\" måste vara ett tal, t.ex. 2, 1,5 eller 1/2. Skriv övrigt i textrutan.";
+      if (antal !== null && !(antal >= 1 && antal <= 100)) return "Antal portioner ska vara mellan 1 och 100.";
+      if (r.harMangd && !antal) return "Fyll i hur många portioner mängderna gäller för.";
+      if (r.rader.join("\n").length > 5000) return "Ingredienslistan är för lång.";
+    }
+    if (n === 3 && lankAdress(lank.value) === null) return "Länken ser inte ut som en webbadress.";
+    return "";
+  }
+
+  // ----- steg -----
+  var nu = 0;
+  var stegNummer = el("span", { class: "stegnr", "aria-live": "polite" });
+  var streck = STEG.map(function (s, i) {
+    return el("button", { type: "button", "aria-label": s[0], onclick: function () { gaFram(i); } });
+  });
+  function falt(text, input) { return [el("label", { for: input.id }, text), input]; }
+  var innehall = [
+    [falt("Titel", titel), falt("Underrubrik", under), falt("Tillagningstid (minuter)", minuter),
+      falt("Taggar (separera med komma)", taggar)],
+    [bildnat, bilder],
+    [el("label", { class: "portionsrad", for: "portioner" }, "Mängderna gäller för", portioner, "portioner"), ingrader,
+      el("button", { type: "button", class: "sekundar bred", onclick: function () { nyRad({ mangd: "", text: "" }).focus(); } }, "Lägg till ingrediens")],
+    [falt("Instruktioner", steg), falt("Länk", lank)]
+  ];
+  var delar = STEG.map(function (s, i) {
+    return el("section", {}, el("h1", {}, s[0]), el("p", { class: "tips" }, s[1]), innehall[i].flat());
+  });
+  var bakat = el("button", { type: "button", class: "sekundar", onclick: function () { history.back(); } }, "Tillbaka");
+  var framat = el("button", { type: "submit" });
+  var sparaDirekt = gammalt ? el("button", { type: "button", class: "lankknapp stark", onclick: function () { spara(); } }, "Spara") : el("span");
+
+  function visaSteg(n, animera) {
+    var riktning = n > nu ? 1 : -1;
+    nu = n;
+    delar.forEach(function (d, i) { d.hidden = i !== n; });
+    streck.forEach(function (k, i) {
+      k.classList.toggle("klart", i <= n);
+      if (i === n) k.setAttribute("aria-current", "step"); else k.removeAttribute("aria-current");
+    });
+    stegNummer.textContent = "Steg " + (n + 1) + " av " + STEG.length;
+    bakat.hidden = n === 0;
+    if (!sparar) framat.textContent = n < STEG.length - 1 ? "Nästa" : gammalt ? "Spara ändringar" : "Spara recept";
+    fel.textContent = "";
+    if (document.activeElement) document.activeElement.blur();
+    vy.scrollTop = 0;
+    if (animera) rorelse(delar[n], [{ opacity: 0, transform: "translateX(" + riktning * 28 + "px)" }, { opacity: 1, transform: "none" }], 240);
+  }
+
+  // Varje nytt steg läggs i historiken, så att telefonens bakåtknapp går ett steg tillbaka.
+  function gaTill(n) {
+    if (n === nu) return;
+    var djup = (history.state && history.state.djup) || 0;
+    history.pushState({ steg: n, djup: djup + 1 }, "");
+    visaSteg(n, true);
+  }
+
+  // Framåt går det bara om stegen på vägen är rätt ifyllda.
+  function gaFram(n) {
+    for (var i = nu; i < n; i++) {
+      var text = kontrollera(i);
+      if (text) { gaTill(i); fel.textContent = text; return; }
+    }
+    gaTill(n);
+  }
+
+  async function spara() {
+    if (sparar) return;
+    for (var i = 0; i < STEG.length; i++) {
+      var text = kontrollera(i);
+      if (text) { gaTill(i); fel.textContent = text; return; }
+    }
     var lista = [];
     taggar.value.split(",").forEach(function (t) {
       t = t.trim().toLocaleLowerCase("sv").slice(0, 30);
       if (t && lista.indexOf(t) < 0) lista.push(t);
     });
-    spara.disabled = true;
-    spara.textContent = "Sparar…";
+    sparar = true;
+    framat.disabled = sparaDirekt.disabled = true;
+    framat.textContent = "Sparar…";
     fel.textContent = "";
     var nr = visning;
     try {
@@ -652,45 +771,48 @@ function formSida(gammalt) {
         subtitle: under.value.trim(),
         cook_minutes: minuter.value ? Math.round(Number(minuter.value)) : null,
         tags: lista.slice(0, 12),
-        portions: antal,
-        ingredients: rader.join("\n"),
+        portions: antalPortioner(),
+        ingredients: lasRader().rader.join("\n"),
         instructions: steg.value.trim(),
-        link: adress
-      }, valda, gammalt, behall);
+        link: lankAdress(lank.value)
+      }, valda.map(function (v) { return v.fil; }), gammalt, behall);
       recept = [];
       notis(gammalt ? "Ändringarna är sparade" : "Receptet är sparat");
-      if (nr === visning) location.replace("#/r/" + sparat.id);
+      if (nr === visning) lamna("#/r/" + sparat.id);
     } catch (e) {
+      sparar = false;
+      framat.disabled = sparaDirekt.disabled = false;
+      visaSteg(nu);
       fel.textContent = e.message;
-      spara.disabled = false;
-      spara.textContent = gammalt ? "Spara ändringar" : "Spara recept";
     }
+  }
+
+  function avbryt() {
+    if (!andrat) { lamna(tillbaka); return; }
+    var nr = visning;
+    fraga("Släng ändringarna?", "Det du har skrivit sparas inte.", "Släng", "Fortsätt skriva").then(function (ok) {
+      if (ok && nr === visning) lamna(tillbaka);
+    });
+  }
+
+  var form = el("form", { class: "guide", novalidate: "", onsubmit: function (ev) {
+    ev.preventDefault();
+    if (nu < STEG.length - 1) gaFram(nu + 1); else spara();
   } },
-    falt("Titel", titel),
-    falt("Underrubrik", under),
-    falt("Tillagningstid (minuter)", minuter),
-    falt("Taggar (separera med komma)", taggar),
-    el("label", { for: "portioner" }, "Antal portioner (som mängderna gäller för)"), portioner,
-    el("p", { class: "etikett" }, "Ingredienser"), ingrader,
-    el("button", { type: "button", class: "sekundar", onclick: function () { nyRad({ mangd: "", text: "" }).focus(); } }, "Lägg till ingrediens"),
-    falt("Gör så här", steg),
-    falt("Länk", lank),
-    falt("Bilder (max " + MAX_BILDER + ")", bilder),
-    nuvarande,
-    miniatyrer, fel,
-    el("div", { class: "rad" }, spara, el("a", { class: "knapp sekundar", href: tillbaka, onclick: function (ev) {
-      if (!andrat) return;
-      ev.preventDefault();
-      var nr = visning;
-      fraga("Släng ändringarna?", "Det du har skrivit sparas inte.", "Släng", "Fortsätt skriva").then(function (ok) {
-        if (ok && nr === visning) location.replace(tillbaka);
-      });
-    } }, "Avbryt")));
+    el("div", { class: "guidetopp" },
+      el("button", { type: "button", class: "lankknapp", onclick: avbryt }, "Avbryt"), stegNummer, sparaDirekt),
+    el("div", { class: "stegrad" }, streck),
+    delar, fel,
+    el("div", { class: "guidenav" }, bakat, framat));
   form.oninput = function () { andrat = true; };
 
-  vy.append(el("h1", {}, gammalt ? "Ändra recept" : "Nytt recept"), form);
+  guideBakat = function () {
+    if (location.hash === sida) visaSteg((history.state && history.state.steg) || 0, true);
+  };
+  visaSteg((history.state && history.state.steg) || 0);
+  vy.append(form);
   byggd = true;
-  Array.from(vy.children).forEach(function (e) { tonaIn(e); });
+  tonaIn(form);
 }
 
 function visa() {

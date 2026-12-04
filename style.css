@@ -88,15 +88,41 @@ article h1 { font-size: 1.5rem; margin: 12px 0 2px; }
 .text { white-space: pre-wrap; line-height: 1.65; }
 .extra { width: 100%; display: block; margin-top: 12px; border-radius: var(--rund); }
 
-/* Formuläret */
+/* Receptformuläret, ett steg i taget */
+[hidden] { display: none !important; }
+main.med-guide { padding-bottom: 0; }
+.guide { display: flex; flex-direction: column; min-height: 100%; }
+.guidetopp { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.guidetopp > :last-child { justify-self: end; }
+.lankknapp { justify-self: start; background: none; color: var(--dov); font-weight: 500; padding: 0; }
+.lankknapp.stark { color: var(--gul); font-weight: 700; }
+.stegnr { color: var(--dov); font-size: .85rem; }
+.stegrad { display: flex; gap: 6px; margin-bottom: 14px; }
+.stegrad button { flex: 1; min-height: 20px; padding: 0; background: none; border-radius: 0; position: relative; }
+.stegrad button::before, .stegrad button::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 4px; border-radius: 2px; background: var(--yta); }
+.stegrad button::after { background: var(--gul); transform: scaleX(0); transform-origin: left; transition: transform .28s var(--ut); }
+.stegrad button.klart::after { transform: scaleX(1); }
+.guide h1 { margin: 6px 0 4px; }
+.tips { color: var(--dov); margin: 0 0 6px; }
+.guidenav { display: flex; gap: 8px; margin-top: auto; position: sticky; bottom: 0; padding: 14px 0 16px; background: var(--bg); }
+.guidenav button[type="submit"] { flex: 1; min-height: 50px; }
+.bred { width: 100%; margin-top: 4px; }
+.portionsrad { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; }
+.portionsrad input { width: 72px; text-align: center; }
 .ingrad { display: flex; gap: 6px; margin-bottom: 6px; }
 .ingrad .mangd { width: 86px; flex: none; }
 .ingrad .vad { flex: 1; min-width: 0; }
 .ingrad button { width: 46px; padding: 0; flex: none; }
-.miniatyrer { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; }
-.miniatyrer img { width: 80px; height: 80px; object-fit: cover; display: block; border-radius: var(--rund); }
-.miniatyrer figure { margin: 0; flex: none; }
-.miniatyrer figure button { width: 80px; margin-top: 6px; padding: 0; font-size: .85rem; }
+.gomd { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.bildnat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.bildnat figure { position: relative; margin: 0; aspect-ratio: 1; border-radius: var(--rund); overflow: hidden; background: var(--yta); }
+.bildnat img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bildnat figcaption { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 6px; background: var(--bg); font-size: .75rem; }
+.bildnat figure button { position: absolute; top: 4px; right: 4px; width: 34px; min-height: 34px; padding: 0; background: var(--bg); color: var(--text); font-size: 1.1rem; }
+.lagg-till { display: flex; flex-direction: column; align-items: center; justify-content: center; aspect-ratio: 1; margin: 0; border: 1px dashed var(--kant); border-radius: var(--rund); color: var(--dov); font-size: .8rem; text-align: center; transition: transform .16s var(--ut); }
+.lagg-till span { color: var(--gul); font-size: 1.8rem; line-height: 1.2; }
+.lagg-till:active { transform: scale(.95); }
+.lagg-till:only-child { grid-column: 1 / -1; aspect-ratio: 2 / 1; font-size: .95rem; }
 .fel { color: var(--rod); }
 .rad { display: flex; gap: 8px; margin-top: 26px; }
 
@@ -108,8 +134,8 @@ button:active, .knapp:active { transform: scale(.95); }
 .filter button { position: relative; border-bottom: 0; padding-bottom: 4px; }
 .filter button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gul); transform: scaleX(0); transition: transform .22s var(--ut); }
 .filter button.vald::after { transform: scaleX(1); }
-.foto img, .extra, .miniatyrer img { opacity: 0; transition: opacity .3s ease-out; }
-.foto img.klar, .extra.klar, .miniatyrer img.klar { opacity: 1; }
+.foto img, .extra, .bildnat img { opacity: 0; transition: opacity .3s ease-out; }
+.foto img.klar, .extra.klar, .bildnat img.klar { opacity: 1; }
 .extra:not(.klar) { min-height: 180px; }
 .fel:not(:empty) { animation: fram .2s var(--ut); }
 @keyframes fram { from { opacity: 0; transform: translateY(6px); } }
