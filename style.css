@@ -179,6 +179,30 @@ button:active, .knapp:active { transform: scale(.95); }
 .b-vara { width: 50%; height: 13px; border-radius: 4px; }
 .foto:has(img:not(.klar)) { animation: puls 1.3s ease-in-out infinite; }
 
+/* Inköpslistan */
+.listknapp { gap: 8px; padding: 10px 14px; }
+.antalvaror { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--gul); color: var(--bg); font-size: .75rem; font-weight: 700; line-height: 20px; text-align: center; }
+.sokrad .knapp:last-child { padding: 10px 14px; }
+.handla { width: 100%; margin-top: 14px; }
+.visalista { display: block; width: fit-content; margin: 10px auto 0; padding: 4px 0; color: var(--gul); font-size: .9rem; text-underline-offset: 3px; }
+.nyvara { display: flex; gap: 8px; margin: 14px 0 10px; }
+.nyvara input { flex: 1; min-width: 0; }
+.kallor { display: flex; flex-wrap: wrap; gap: 8px; }
+.kalla { max-width: 100%; min-height: 34px; gap: 10px; padding: 4px 12px; background: var(--yta); color: var(--dov); font-size: .8rem; font-weight: 400; }
+.kalla span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.varor { list-style: none; margin: 8px 0 0; padding: 0; }
+.varor li { border-bottom: 1px solid var(--linje); }
+.varor li.tom { border: 0; }
+.vara { width: 100%; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 10px 0; border-radius: 0; background: none; color: var(--text); font-weight: 400; text-align: left; white-space: normal; }
+.vara:active { transform: scale(.99); }
+.ruta { flex: none; position: relative; width: 22px; height: 22px; border: 2px solid var(--kant); border-radius: 6px; transition: background-color .16s var(--ut), border-color .16s var(--ut); }
+.vara.klar .ruta { background: var(--gul); border-color: var(--gul); }
+.vara.klar .ruta::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.namn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hur { flex: none; color: var(--gul); font-weight: 500; }
+.vara.klar .namn { color: var(--dov); text-decoration: line-through; }
+.vara.klar .hur { color: var(--dov); }
+
 /* Egna rutor och notiser */
 .lager { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
 .bakgrund { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); touch-action: none; }

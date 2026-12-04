@@ -413,6 +413,170 @@ function receptSkelett() {
     ingrediens(), ingrediens(), ingrediens(), ingrediens()]);
 }
 
+// ---------- Inköpslista ----------
+// Sparas bara i den här telefonen, så den fungerar även i butiker med dålig täckning.
+
+var ENHETSFORM = { burk: "burkar", klyfta: "klyftor", nypa: "nypor", skiva: "skivor" };
+
+function lasInkop() {
+  try {
+    var d = JSON.parse(localStorage.getItem("inkop"));
+    if (d && Array.isArray(d.recept) && Array.isArray(d.egna) && Array.isArray(d.klara)) return d;
+  } catch (e) {}
+  return { recept: [], egna: [], klara: [] };
+}
+
+function sparaInkop(d) { localStorage.setItem("inkop", JSON.stringify(d)); }
+
+// Gör en ingrediens till { m: mängd eller null, enhet, text }.
+function tillVara(mangd, text) {
+  var n = lasMangd(mangd), m = n > 0 ? ENHET.exec(text) : null, enhet = "";
+  if (m) {
+    enhet = m[1].toLowerCase();
+    text = text.slice(m[0].length);
+    Object.keys(ENHETSFORM).forEach(function (en) { if (enhet === ENHETSFORM[en]) enhet = en; });
+    if (enhet === "st") enhet = "";
+  }
+  if (mangd && !(n > 0)) text = mangd + " " + text;
+  return { m: n > 0 ? n : null, enhet: enhet, text: text.trim() };
+}
+
+function varuNyckel(v) { return [v.m === null ? "-" : "n", v.enhet, v.text.toLocaleLowerCase("sv")].join("|"); }
+
+// Samma vara från flera recept slås ihop och mängderna räknas samman.
+function samladeVaror(d) {
+  var alla = [], plats = {};
+  d.recept.reduce(function (lista, r) { return lista.concat(r.varor); }, []).concat(d.egna).forEach(function (v) {
+    var k = varuNyckel(v);
+    if (!plats[k]) {
+      plats[k] = { nyckel: k, m: v.m, enhet: v.enhet, text: v.text, klar: d.klara.indexOf(k) >= 0 };
+      alla.push(plats[k]);
+    } else if (v.m !== null) plats[k].m += v.m;
+  });
+  return alla;
+}
+
+function kvarAttHandla() { return samladeVaror(lasInkop()).filter(function (v) { return !v.klar; }).length; }
+
+function visaVaraMangd(v) {
+  if (v.m === null) return "";
+  var enhet = v.m > 1 && ENHETSFORM[v.enhet] ? ENHETSFORM[v.enhet] : v.enhet;
+  return [visaMangd(v.m), enhet].filter(Boolean).join(" ");
+}
+
+// Lägger till (eller byter ut) ett recepts ingredienser i den mängd som visas.
+function laggIInkop(r, antal) {
+  var faktor = r.portions ? antal / r.portions : 1;
+  var varor = raderAv(r.ingredients).map(function (rad) {
+    if (rad.indexOf("\t") < 0) return { m: null, enhet: "", text: rad.trim() };
+    var d = delaRad(rad), v = tillVara(d.mangd, d.text);
+    if (v.m !== null) v.m *= faktor;
+    return v;
+  }).filter(function (v) { return v.text || v.m !== null; });
+  var data = lasInkop();
+  var fanns = data.recept.some(function (x) { return x.id === r.id; });
+  data.recept = data.recept.filter(function (x) { return x.id !== r.id; });
+  data.recept.push({ id: r.id, titel: r.title, antal: r.portions ? antal : 0, varor: varor });
+  var nya = varor.map(varuNyckel);
+  data.klara = data.klara.filter(function (k) { return nya.indexOf(k) < 0; });
+  sparaInkop(data);
+  return fanns;
+}
+
+function inkopSida() {
+  rensa();
+  var falt = el("input", { maxlength: "200", placeholder: "Lägg till, t.ex. 2 l mjölk", "aria-label": "Ny vara", enterkeyhint: "done", autocomplete: "off" });
+  var kallor = el("div", { class: "kallor" });
+  var varor = el("ul", { class: "varor" });
+  var fot = el("div", { class: "rad" });
+  var rubrikInfo = el("p", { class: "fakta" });
+
+  function rita() {
+    var data = lasInkop(), lista = samladeVaror(data);
+    var kvar = lista.filter(function (v) { return !v.klar; }).length;
+    rubrikInfo.textContent = !lista.length ? "" : kvar ? kvar + (kvar === 1 ? " vara kvar" : " varor kvar") : "Allt är avbockat";
+
+    kallor.textContent = "";
+    data.recept.forEach(function (r) {
+      var namn = r.titel + (r.antal ? " · " + r.antal + " port." : "");
+      kallor.append(el("button", { type: "button", class: "kalla", "aria-label": "Ta bort " + r.titel + " från listan", onclick: function () {
+        var d = lasInkop();
+        d.recept = d.recept.filter(function (x) { return x.id !== r.id; });
+        sparaInkop(d);
+        rita();
+      } }, el("span", {}, namn), el("span", { "aria-hidden": "true" }, "×")));
+    });
+
+    varor.textContent = "";
+    lista.forEach(function (v) {
+      var knapp = el("button", { type: "button", role: "checkbox", "aria-checked": String(v.klar), class: v.klar ? "vara klar" : "vara", onclick: function () {
+        var d = lasInkop(), i = d.klara.indexOf(v.nyckel);
+        if (i < 0) d.klara.push(v.nyckel); else d.klara.splice(i, 1);
+        sparaInkop(d);
+        v.klar = i < 0;
+        knapp.classList.toggle("klar", v.klar);
+        knapp.setAttribute("aria-checked", String(v.klar));
+        rorelse(knapp.firstChild, [{ transform: "scale(.7)" }, { transform: "scale(1.15)" }, { transform: "none" }], 220);
+        raknaOm();
+      } },
+        el("span", { class: "ruta", "aria-hidden": "true" }),
+        el("span", { class: "namn" }, v.text || "(utan namn)"),
+        el("span", { class: "hur" }, visaVaraMangd(v)));
+      varor.append(el("li", {}, knapp));
+    });
+    if (!lista.length) varor.append(el("li", { class: "tom" }, "Listan är tom. Öppna ett recept och tryck på Lägg i inköpslistan, eller skriv in en vara ovan."));
+    raknaOm();
+  }
+
+  // Uppdaterar räknaren och knapparna utan att bygga om raderna.
+  function raknaOm() {
+    var lista = samladeVaror(lasInkop());
+    var kvar = lista.filter(function (v) { return !v.klar; }).length;
+    rubrikInfo.textContent = !lista.length ? "" : kvar ? kvar + (kvar === 1 ? " vara kvar" : " varor kvar") : "Allt är avbockat";
+    fot.textContent = "";
+    if (!lista.length) return;
+    if (kvar < lista.length) {
+      fot.append(el("button", { type: "button", class: "sekundar", onclick: function () {
+        var d = lasInkop();
+        var kvarvarande = function (v) { return d.klara.indexOf(varuNyckel(v)) < 0; };
+        d.recept.forEach(function (r) { r.varor = r.varor.filter(kvarvarande); });
+        d.recept = d.recept.filter(function (r) { return r.varor.length; });
+        d.egna = d.egna.filter(kvarvarande);
+        d.klara = [];
+        sparaInkop(d);
+        rita();
+      } }, "Rensa avbockade"));
+    }
+    fot.append(el("button", { type: "button", class: "fara", onclick: async function () {
+      var nr = visning;
+      var ok = await fraga("Töm inköpslistan?", "Alla varor tas bort från listan i den här telefonen.", "Töm listan", "Avbryt");
+      if (!ok || nr !== visning) return;
+      sparaInkop({ recept: [], egna: [], klara: [] });
+      rita();
+    } }, "Töm listan"));
+  }
+
+  var form = el("form", { class: "nyvara", onsubmit: function (ev) {
+    ev.preventDefault();
+    if (!falt.value.trim()) return;
+    var del = delaRad(falt.value.trim()), v = tillVara(del.mangd, del.text);
+    var d = lasInkop();
+    d.egna.push(v);
+    d.klara = d.klara.filter(function (k) { return k !== varuNyckel(v); });
+    sparaInkop(d);
+    falt.value = "";
+    rita();
+    var sist = varor.querySelectorAll("li");
+    if (sist.length) tonaIn(sist[sist.length - 1]);
+  } }, falt, el("button", { type: "submit" }, "Lägg till"));
+
+  vy.append(
+    el("div", { class: "topp" }, el("a", { class: "tillbaka", href: "#/", "aria-label": "Tillbaka" })),
+    el("h1", {}, "Inköpslista"), rubrikInfo, form, kallor, varor, fot);
+  rita();
+  Array.from(vy.children).forEach(function (e) { tonaIn(e); });
+}
+
 async function listSida(nr) {
   rensa();
   vy.append(listSkelett());
@@ -479,7 +643,11 @@ async function listSida(nr) {
     // Korten kommer in ett efter ett, men inte medan man skriver i sökfältet.
     if (animera) Array.from(lista.children).slice(0, 8).forEach(function (kort, i) { tonaIn(kort, i * 35); });
   }
-  var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
+  var kvar = kvarAttHandla();
+  var sokrad = el("div", { class: "sokrad" }, falt,
+    el("a", { class: "knapp sekundar listknapp", href: "#/lista", "aria-label": "Inköpslista, " + kvar + " varor" },
+      "Lista", kvar ? el("span", { class: "antalvaror" }, String(kvar)) : null),
+    el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
   var fast = el("div", { class: "fast" }, sokrad, taggRad);
   var toningNer = el("div", { class: "toning-ner", "aria-hidden": "true" });
   vy.append(fast, lista, toningNer);
@@ -582,6 +750,15 @@ async function receptSida(id, nr) {
     favorit.setAttribute("aria-pressed", String(ar));
   }
   ritaFavorit();
+  // Knappen lägger in ingredienserna för det antal portioner som visas just nu.
+  var handla = el("button", { type: "button", class: "sekundar handla", onclick: function () {
+    var fanns = laggIInkop(r, antal);
+    notis(fanns ? "Inköpslistan är uppdaterad" : "Tillagt i inköpslistan");
+    ritaHandla();
+  } }, "Lägg i inköpslistan");
+  var visaLista = el("a", { class: "visalista", href: "#/lista" }, "Visa inköpslistan");
+  function ritaHandla() { visaLista.hidden = !lasInkop().recept.some(function (x) { return x.id === r.id; }); }
+  ritaHandla();
   vy.append(el("article", {},
     el("div", { class: r.images.length ? "topp med-bild" : "topp" },
       r.images.length ? foto(r.images[0], r.title, "hjalte") : null,
@@ -590,7 +767,7 @@ async function receptSida(id, nr) {
     fakta ? el("p", { class: "fakta" }, fakta) : null,
     lankRad(r.link),
     el("div", { class: "styr" }, portioner, favorit),
-    ingredienser.length ? punkter : null,
+    ingredienser.length ? [punkter, handla, visaLista] : null,
     r.instructions ? [el("h2", {}, "Gör så här"), el("div", { class: "text" }, r.instructions)] : null,
     r.images.slice(1).map(function (p) { return bild({ class: "extra", src: bildUrl(p), alt: r.title, loading: "lazy" }); })),
     rad, fel);
@@ -940,6 +1117,7 @@ function visa() {
   }
   var h = location.hash;
   if (h === "#/ny") formSida(null);
+  else if (h === "#/lista") inkopSida();
   else if (h.indexOf("#/andra/") === 0) andraSida(h.slice(8), nr);
   else if (h.indexOf("#/r/") === 0) receptSida(h.slice(4), nr);
   else listSida(nr);
