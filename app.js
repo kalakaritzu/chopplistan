@@ -47,7 +47,7 @@ function sparaSession(data) {
   return s;
 }
 
-// Varje telefon får en anonym inloggning så att man bara kan ta bort sina egna recept.
+// Varje telefon får en anonym inloggning. Den krävs för att spara, ändra och ta bort.
 async function session() {
   var s = lasSession();
   if (s && s.slut > Date.now() + 60000) return s;
@@ -106,9 +106,11 @@ async function taBortBilder(paths, s) {
   });
 }
 
-async function skapaRecept(data, filer) {
+// Skapar ett nytt recept, eller ändrar "gammalt". "behall" är bilderna som ska vara kvar.
+async function sparaRecept(data, filer, gammalt, behall) {
   var s = await session();
-  var paths = [];
+  var nya = [];
+  var rader;
   try {
     for (var i = 0; i < filer.length; i++) {
       var blob = await krympBild(filer[i]);
@@ -118,19 +120,24 @@ async function skapaRecept(data, filer) {
         headers: { Authorization: "Bearer " + s.token, "Content-Type": "image/jpeg" },
         body: blob
       });
-      paths.push(path);
+      nya.push(path);
     }
-    data.images = paths;
-    var rader = await anrop("/rest/v1/recipes", {
-      method: "POST",
+    data.images = behall.concat(nya);
+    rader = await anrop("/rest/v1/recipes" + (gammalt ? "?id=eq." + encodeURIComponent(gammalt.id) : ""), {
+      method: gammalt ? "PATCH" : "POST",
       headers: { Authorization: "Bearer " + s.token, "Content-Type": "application/json", Prefer: "return=representation" },
       body: JSON.stringify(data)
     });
-    return rader[0];
+    if (!rader.length) throw new Error("Receptet finns inte längre.");
   } catch (e) {
-    await taBortBilder(paths, s).catch(function () {});
+    await taBortBilder(nya, s).catch(function () {});
     throw e;
   }
+  if (gammalt) {
+    var borttagna = gammalt.images.filter(function (p) { return behall.indexOf(p) < 0; });
+    await taBortBilder(borttagna, s).catch(function () {});
+  }
+  return rader[0];
 }
 
 async function taBortRecept(r) {
@@ -139,7 +146,7 @@ async function taBortRecept(r) {
     method: "DELETE",
     headers: { Authorization: "Bearer " + s.token, Prefer: "return=representation" }
   });
-  if (!rader.length) throw new Error("Du kan bara ta bort dina egna recept.");
+  if (!rader.length) throw new Error("Det gick inte att ta bort receptet.");
   await taBortBilder(r.images, s).catch(function () {});
 }
 
@@ -229,38 +236,42 @@ async function listSida(nr) {
     falt, taggRad, lista);
 }
 
-async function receptSida(id, nr) {
-  rensa();
+async function hittaRecept(id, nr) {
   var r = recept.find(function (x) { return x.id === id; });
-  if (!r) {
-    vy.append(el("p", {}, "Laddar…"));
-    try { await hamtaRecept(); } catch (e) {
-      if (nr === visning) visaFel(e.message, visa);
-      return;
-    }
-    if (nr !== visning) return;
-    rensa();
-    r = recept.find(function (x) { return x.id === id; });
-    if (!r) { visaFel("Receptet finns inte längre.", visa); return; }
+  if (r) return r;
+  rensa();
+  vy.append(el("p", {}, "Laddar…"));
+  try { await hamtaRecept(); } catch (e) {
+    if (nr === visning) visaFel(e.message, visa);
+    return null;
   }
-  var s = lasSession();
+  if (nr !== visning) return null;
+  r = recept.find(function (x) { return x.id === id; });
+  if (!r) visaFel("Receptet finns inte längre.", visa);
+  return r || null;
+}
+
+async function receptSida(id, nr) {
+  var r = await hittaRecept(id, nr);
+  if (!r) return;
+  rensa();
   var fel = el("p", { class: "fel" });
-  var rad = el("div", { class: "rad" }, el("a", { class: "knapp sekundar", href: "#/" }, "Tillbaka"));
-  if (s && s.uid === r.user_id) {
-    var knapp = el("button", { class: "fara", onclick: async function () {
-      if (!confirm("Ta bort \"" + r.title + "\"?")) return;
-      knapp.disabled = true;
-      try {
-        await taBortRecept(r);
-        recept = [];
-        location.replace("#/");
-      } catch (e) {
-        fel.textContent = e.message;
-        knapp.disabled = false;
-      }
-    } }, "Ta bort");
-    rad.append(knapp);
-  }
+  var knapp = el("button", { class: "fara", onclick: async function () {
+    if (!confirm("Ta bort \"" + r.title + "\" för alla? Det går inte att ångra.")) return;
+    knapp.disabled = true;
+    try {
+      await taBortRecept(r);
+      recept = [];
+      location.replace("#/");
+    } catch (e) {
+      fel.textContent = e.message;
+      knapp.disabled = false;
+    }
+  } }, "Ta bort");
+  var rad = el("div", { class: "rad" },
+    el("a", { class: "knapp sekundar", href: "#/" }, "Tillbaka"),
+    el("a", { class: "knapp sekundar", href: "#/andra/" + r.id }, "Ändra"),
+    knapp);
   var fakta = [tid(r.cook_minutes), r.tags.join(", ")].filter(Boolean).join(" / ");
   var ingredienser = r.ingredients.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
   vy.append(el("article", {},
@@ -274,7 +285,13 @@ async function receptSida(id, nr) {
     rad, fel);
 }
 
-function nySida() {
+async function andraSida(id, nr) {
+  var r = await hittaRecept(id, nr);
+  if (r) formSida(r);
+}
+
+// Formuläret för både nytt recept och ändring av ett befintligt.
+function formSida(gammalt) {
   rensa();
   var titel = el("input", { id: "titel", maxlength: "120", required: "" });
   var under = el("input", { id: "under", maxlength: "200" });
@@ -285,15 +302,43 @@ function nySida() {
   var bilder = el("input", { id: "bilder", type: "file", accept: "image/*", multiple: "" });
   var miniatyrer = el("div", { class: "miniatyrer" });
   var fel = el("p", { class: "fel" });
-  var spara = el("button", { type: "submit" }, "Spara recept");
+  var spara = el("button", { type: "submit" }, gammalt ? "Spara ändringar" : "Spara recept");
   var valda = [];
+  var behall = gammalt ? gammalt.images.slice() : [];
+  var nuvarande = el("div", { class: "miniatyrer" });
+  var tillbaka = gammalt ? "#/r/" + gammalt.id : "#/";
 
-  bilder.onchange = function () {
-    valda = Array.from(bilder.files).slice(0, MAX_BILDER);
-    fel.textContent = bilder.files.length > MAX_BILDER ? "Bara de " + MAX_BILDER + " första bilderna används." : "";
+  if (gammalt) {
+    titel.value = gammalt.title;
+    under.value = gammalt.subtitle;
+    minuter.value = gammalt.cook_minutes || "";
+    taggar.value = gammalt.tags.join(", ");
+    ingredienser.value = gammalt.ingredients;
+    steg.value = gammalt.instructions;
+  }
+
+  function visaValda() {
+    var plats = MAX_BILDER - behall.length;
+    valda = Array.from(bilder.files).slice(0, plats);
+    fel.textContent = bilder.files.length > plats ? "Max " + MAX_BILDER + " bilder. Resten används inte." : "";
     miniatyrer.textContent = "";
     valda.forEach(function (f) { miniatyrer.append(el("img", { src: URL.createObjectURL(f), alt: "" })); });
-  };
+  }
+  bilder.onchange = visaValda;
+
+  function visaNuvarande() {
+    nuvarande.textContent = "";
+    behall.forEach(function (p) {
+      nuvarande.append(el("figure", {},
+        el("img", { src: bildUrl(p), alt: "" }),
+        el("button", { type: "button", class: "sekundar", onclick: function () {
+          behall.splice(behall.indexOf(p), 1);
+          visaNuvarande();
+          visaValda();
+        } }, "Ta bort")));
+    });
+  }
+  visaNuvarande();
 
   function falt(text, input) { return [el("label", { for: input.id }, text), input]; }
 
@@ -310,20 +355,20 @@ function nySida() {
     fel.textContent = "";
     var nr = visning;
     try {
-      var ny = await skapaRecept({
+      var sparat = await sparaRecept({
         title: titel.value.trim(),
         subtitle: under.value.trim(),
         cook_minutes: minuter.value ? Math.round(Number(minuter.value)) : null,
         tags: lista.slice(0, 12),
         ingredients: ingredienser.value.trim(),
         instructions: steg.value.trim()
-      }, valda);
-      recept.unshift(ny);
-      if (nr === visning) location.replace("#/r/" + ny.id);
+      }, valda, gammalt, behall);
+      recept = [];
+      if (nr === visning) location.replace("#/r/" + sparat.id);
     } catch (e) {
       fel.textContent = e.message;
       spara.disabled = false;
-      spara.textContent = "Spara recept";
+      spara.textContent = gammalt ? "Spara ändringar" : "Spara recept";
     }
   } },
     falt("Titel", titel),
@@ -333,10 +378,11 @@ function nySida() {
     falt("Ingredienser", ingredienser),
     falt("Gör så här", steg),
     falt("Bilder (max " + MAX_BILDER + ")", bilder),
+    nuvarande,
     miniatyrer, fel,
-    el("div", { class: "rad" }, spara, el("a", { class: "knapp sekundar", href: "#/" }, "Avbryt")));
+    el("div", { class: "rad" }, spara, el("a", { class: "knapp sekundar", href: tillbaka }, "Avbryt")));
 
-  vy.append(el("h1", {}, "Nytt recept"), form);
+  vy.append(el("h1", {}, gammalt ? "Ändra recept" : "Nytt recept"), form);
 }
 
 function visa() {
@@ -348,7 +394,8 @@ function visa() {
     return;
   }
   var h = location.hash;
-  if (h === "#/ny") nySida();
+  if (h === "#/ny") formSida(null);
+  else if (h.indexOf("#/andra/") === 0) andraSida(h.slice(8), nr);
   else if (h.indexOf("#/r/") === 0) receptSida(h.slice(4), nr);
   else listSida(nr);
 }
