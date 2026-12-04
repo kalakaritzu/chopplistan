@@ -387,9 +387,33 @@ function ingrediensRad(rad, faktor, medSpalt) {
     el("span", {}, text));
 }
 
+// Grå former som visas medan recepten hämtas, i samma mått som den riktiga sidan.
+function ben(klass) { return el("div", { class: "ben " + klass, "aria-hidden": "true" }); }
+
+function skelett(delar) {
+  return el("div", { class: "skelett", role: "status", "aria-label": "Laddar" }, delar);
+}
+
+function listSkelett() {
+  function kort(klass) {
+    return el("div", { class: klass }, ben("b-foto"), ben("b-rubrik"), ben("b-rad"));
+  }
+  return skelett([
+    el("div", { class: "sokrad" }, ben("b-sok"), ben("b-knapp")),
+    el("div", { class: "b-filter" }, ben("b-flik"), ben("b-flik"), ben("b-flik")),
+    el("div", { class: "rutnat" }, kort("kort stor"), kort("kort"), kort("kort"))
+  ]);
+}
+
+function receptSkelett() {
+  function ingrediens() { return el("div", { class: "b-ingrediens" }, ben("b-mangd"), ben("b-vara")); }
+  return skelett([ben("b-hjalte"), ben("b-titel"), ben("b-rad"), ben("b-styr"),
+    ingrediens(), ingrediens(), ingrediens(), ingrediens()]);
+}
+
 async function listSida(nr) {
   rensa();
-  vy.append(el("p", { class: "tom" }, "Laddar recept…"));
+  vy.append(listSkelett());
   try { await hamtaRecept(); } catch (e) {
     if (nr === visning) visaFel(e.message, visa);
     return;
@@ -462,7 +486,7 @@ async function hittaRecept(id, nr) {
   var r = recept.find(function (x) { return x.id === id; });
   if (r) return r;
   rensa();
-  vy.append(el("p", {}, "Laddar…"));
+  vy.append(receptSkelett());
   try { await hamtaRecept(); } catch (e) {
     if (nr === visning) visaFel(e.message, visa);
     return null;
