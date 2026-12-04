@@ -867,20 +867,66 @@ function formSida(gammalt) {
     vy.scrollTo({ top: vy.scrollTop + topp - luft, behavior: satt });
   }
   // Först mjukt, sedan direkt när tangentbordet är uppe ifall fältet ännu inte kommit på plats.
-  function lyftSnart() { setTimeout(function () { lyft("smooth"); }, 60); setTimeout(function () { lyft("auto"); }, 450); }
+  var lyftTider = [];
+  function avbrytLyft() { lyftTider.forEach(clearTimeout); lyftTider = []; }
+  function lyftSnart() {
+    avbrytLyft();
+    lyftTider = [setTimeout(function () { lyft("smooth"); }, 60), setTimeout(function () { lyft("auto"); }, 450)];
+  }
+
+  var fore = 0;           // så långt sidan var rullad innan man började skriva
+  var skrivSteg = 0;
+  var lagst = Infinity;   // sidans minsta höjd medan man skrivit, alltså med tangentbordet uppe
+  var tillbakaTid;
+  function hojd() { return window.visualViewport ? window.visualViewport.height : window.innerHeight; }
+
+  // Rullar mjukt tillbaka och tar sedan bort den extra platsen, så att inget hoppar.
+  function slutaLyfta() {
+    avbrytLyft();
+    lagst = Infinity;
+    if (!vy.contains(form) || !vy.classList.contains("skriver")) return;
+    var del = delar[nu];
+    var extra = parseFloat(getComputedStyle(del).paddingBottom) || 0;
+    var mal = skrivSteg === nu ? Math.min(fore, Math.max(0, vy.scrollHeight - extra - vy.clientHeight)) : 0;
+    vy.scrollTo({ top: mal, behavior: "smooth" });
+    tillbakaTid = setTimeout(function () {
+      vy.classList.remove("skriver");
+      vy.scrollTop = mal;
+    }, 320);
+  }
+
+  // Blir sidan hög igen har tangentbordet stängts, även om fältet fortfarande är valt.
+  function nyHojd() {
+    var f = skrivfalt();
+    if (!f) return;
+    var h = hojd();
+    if (h > lagst + 150) { f.blur(); return; }
+    lagst = Math.min(lagst, h);
+    lyftSnart();
+  }
+
   form.addEventListener("focusin", function () {
-    clearTimeout(slutaSkriva);
     if (!skrivfalt()) return;
+    clearTimeout(slutaSkriva);
+    clearTimeout(tillbakaTid);
+    if (!vy.classList.contains("skriver") || skrivSteg !== nu) {
+      fore = vy.scrollTop;
+      skrivSteg = nu;
+      lagst = hojd();
+    }
     vy.classList.add("skriver"); // extra plats under, så att även sista fältet går att lyfta
     lyftSnart();
   });
   form.addEventListener("focusout", function () {
-    // Väntar lite, så att ett tryck på en knapp hinner fram innan sidan ändrar höjd.
-    slutaSkriva = setTimeout(function () { if (!skrivfalt()) vy.classList.remove("skriver"); }, 300);
+    // Väntar lite, så att ett tryck på en knapp eller nästa fält hinner fram först.
+    clearTimeout(slutaSkriva);
+    slutaSkriva = setTimeout(function () { if (!skrivfalt()) slutaLyfta(); }, 250);
   });
-  form.addEventListener("click", function (ev) { if (ev.target === skrivfalt()) lyftSnart(); });
-  window.onresize = lyftSnart;
-  if (window.visualViewport) window.visualViewport.onresize = lyftSnart;
+  form.addEventListener("click", function (ev) {
+    if (ev.target === skrivfalt()) { lagst = Math.min(lagst, hojd()); lyftSnart(); }
+  });
+  window.onresize = nyHojd;
+  if (window.visualViewport) window.visualViewport.onresize = nyHojd;
 
   guideBakat = function () {
     if (location.hash === sida) visaSteg((history.state && history.state.steg) || 0, true);
