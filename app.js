@@ -224,6 +224,92 @@ function el(tag, attrs) {
   return e;
 }
 
+// ---------- Rörelser och rutor ----------
+
+var UT = "cubic-bezier(.2, .8, .2, 1)"; // snabb start, mjuk inbromsning
+
+function rorelse(e, rutor, ms, extra) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+  var a = e.animate(rutor, Object.assign({ duration: ms, easing: UT }, extra));
+  // Tidsgränsen gör att inget blir hängande om telefonen inte ritar upp rörelsen.
+  return Promise.race([a.finished.catch(function () {}),
+    new Promise(function (klar) { setTimeout(klar, ms + 150); })]);
+}
+
+function tonaIn(e, fordrojning) {
+  return rorelse(e, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], 240,
+    { delay: fordrojning || 0, fill: "backwards" });
+}
+
+function tonaBort(e) {
+  return rorelse(e, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.92)" }], 140, { fill: "forwards" });
+}
+
+// Bild som tonar in när den är hämtad.
+function bild(attrs) {
+  var visaBild = function () { this.classList.add("klar"); };
+  return el("img", Object.assign({ onload: visaBild, onerror: visaBild }, attrs));
+}
+
+var notisTid;
+
+function notis(text) {
+  var gammal = document.querySelector(".notis");
+  if (gammal) gammal.remove();
+  clearTimeout(notisTid);
+  var n = el("div", { class: "notis", role: "status" }, text);
+  document.body.append(n);
+  rorelse(n, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], 220);
+  notisTid = setTimeout(function () {
+    rorelse(n, [{ opacity: 1 }, { opacity: 0, transform: "translateY(8px)" }], 160, { fill: "forwards" })
+      .then(function () { n.remove(); });
+  }, 2200);
+}
+
+var stangRuta = null;
+
+// Egen ruta nerifrån i stället för telefonens vanliga. Svarar true om man bekräftar.
+// Telefonens bakåtknapp stänger rutan.
+function fraga(rubrik, text, ja, nej) {
+  if (stangRuta) return Promise.resolve(false);
+  return new Promise(function (klar) {
+    var svar = false;
+    var tidigare = document.activeElement;
+    var bakgrund = el("div", { class: "bakgrund", onclick: function () { svara(false); } });
+    var avbryt = el("button", { type: "button", class: "sekundar", onclick: function () { svara(false); } }, nej);
+    var bekrafta = el("button", { type: "button", class: "bekrafta", onclick: function () { svara(true); } }, ja);
+    var ark = el("div", { class: "ark", role: "dialog", "aria-modal": "true", "aria-label": rubrik },
+      el("h2", {}, rubrik), el("p", {}, text), el("div", { class: "knappar" }, bekrafta, avbryt));
+    var lager = el("div", { class: "lager" }, bakgrund, ark);
+    lager.onkeydown = function (ev) { if (ev.key === "Escape") svara(false); };
+
+    function svara(v) {
+      if (!stangRuta) return;
+      svar = v;
+      history.back(); // popstate stänger rutan
+    }
+    stangRuta = function () {
+      stangRuta = null;
+      lager.style.pointerEvents = "none";
+      rorelse(bakgrund, [{ opacity: 1 }, { opacity: 0 }], 160, { fill: "forwards" });
+      rorelse(ark, [{ transform: "none" }, { transform: "translateY(100%)" }], 170, { fill: "forwards" })
+        .then(function () { lager.remove(); });
+      if (tidigare && tidigare.focus) tidigare.focus({ preventScroll: true });
+      klar(svar);
+    };
+
+    history.pushState({ ruta: true }, "");
+    document.body.append(lager);
+    rorelse(bakgrund, [{ opacity: 0 }, { opacity: 1 }], 200);
+    rorelse(ark, [{ transform: "translateY(100%)" }, { transform: "none" }], 260);
+    avbryt.focus({ preventScroll: true });
+  });
+}
+
+window.onpopstate = function () {
+  if (stangRuta && !(history.state && history.state.ruta)) stangRuta();
+};
+
 function rensa() { vy.textContent = ""; window.scrollTo(0, 0); }
 
 function tid(min) {
@@ -262,7 +348,7 @@ function visaFel(text, igen) {
 // Bild med rundade hörn. Utan bild blir det en tom yta i samma storlek.
 function foto(path, alt, extraKlass) {
   return el("div", { class: "foto" + (extraKlass ? " " + extraKlass : "") },
-    path ? el("img", { src: bildUrl(path), alt: alt, loading: "lazy" }) : null);
+    path ? bild({ src: bildUrl(path), alt: alt, loading: "lazy" }) : null);
 }
 
 var ENHET = /^(kg|hg|g|ml|cl|dl|l|msk|tsk|krm|st|paket|förp|burkar|burk|klyftor|klyfta|nypor|nypa|skivor|skiva)(?=\s|$)\s*/i;
@@ -298,26 +384,26 @@ async function listSida(nr) {
   alla.sort(function (a, b) { return a.localeCompare(b, "sv"); });
   if (alla.indexOf(valdTagg) < 0) valdTagg = "";
 
-  function rita() {
+  var knappar = [];
+  function filterKnapp(text, arVald, valj) {
+    var k = el("button", { type: "button", onclick: function () { valj(); rita(true); } }, text);
+    knappar.push({ k: k, arVald: arVald });
+    taggRad.append(k);
+  }
+  filterKnapp("Alla", function () { return !baraFavoriter && !valdTagg; },
+    function () { baraFavoriter = false; valdTagg = ""; });
+  filterKnapp("Favoriter", function () { return baraFavoriter; },
+    function () { baraFavoriter = !baraFavoriter; });
+  alla.forEach(function (t) {
+    filterKnapp(t, function () { return valdTagg === t; },
+      function () { valdTagg = valdTagg === t ? "" : t; });
+  });
+
+  function rita(animera) {
     var favoriter = lasFavoriter();
-    taggRad.textContent = "";
-    var alltVisas = !baraFavoriter && !valdTagg;
-    taggRad.append(el("button", {
-      class: alltVisas ? "vald" : "",
-      "aria-pressed": String(alltVisas),
-      onclick: function () { baraFavoriter = false; valdTagg = ""; rita(); }
-    }, "Alla"));
-    taggRad.append(el("button", {
-      class: baraFavoriter ? "vald" : "",
-      "aria-pressed": String(baraFavoriter),
-      onclick: function () { baraFavoriter = !baraFavoriter; rita(); }
-    }, "Favoriter"));
-    alla.forEach(function (t) {
-      taggRad.append(el("button", {
-        class: t === valdTagg ? "vald" : "",
-        "aria-pressed": String(t === valdTagg),
-        onclick: function () { valdTagg = valdTagg === t ? "" : t; rita(); }
-      }, t));
+    knappar.forEach(function (x) {
+      x.k.classList.toggle("vald", x.arVald());
+      x.k.setAttribute("aria-pressed", String(x.arVald()));
     });
     lista.textContent = "";
     var q = sok.trim().toLocaleLowerCase("sv");
@@ -338,11 +424,13 @@ async function listSida(nr) {
         el("h3", {}, r.title),
         fakta ? el("p", { class: "fakta" }, fakta) : null));
     });
+    // Korten kommer in ett efter ett, men inte medan man skriver i sökfältet.
+    if (animera) Array.from(lista.children).slice(0, 8).forEach(function (kort, i) { tonaIn(kort, i * 35); });
   }
-  rita();
-  vy.append(
-    el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt")),
-    taggRad, lista);
+  var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
+  vy.append(sokrad, taggRad, lista);
+  tonaIn(sokrad);
+  rita(true);
 }
 
 async function hittaRecept(id, nr) {
@@ -366,15 +454,20 @@ async function receptSida(id, nr) {
   rensa();
   var fel = el("p", { class: "fel" });
   var knapp = el("button", { class: "fara", onclick: async function () {
-    if (!confirm("Ta bort \"" + r.title + "\" för alla? Det går inte att ångra.")) return;
+    var nr = visning;
+    var ok = await fraga("Ta bort \"" + r.title + "\"?", "Receptet tas bort för alla. Det går inte att ångra.", "Ta bort", "Avbryt");
+    if (!ok || nr !== visning) return;
     knapp.disabled = true;
+    knapp.textContent = "Tar bort…";
     try {
       await taBortRecept(r);
       recept = [];
-      location.replace("#/");
+      notis("Receptet togs bort");
+      if (nr === visning) location.replace("#/");
     } catch (e) {
       fel.textContent = e.message;
       knapp.disabled = false;
+      knapp.textContent = "Ta bort";
     }
   } }, "Ta bort");
   var rad = el("div", { class: "rad" },
@@ -395,8 +488,15 @@ async function receptSida(id, nr) {
     });
   }
   function andraAntal(steg) {
-    antal = Math.min(100, Math.max(1, antal + steg));
+    var nytt = Math.min(100, Math.max(1, antal + steg));
+    if (nytt === antal) return;
+    antal = nytt;
     ritaIngredienser();
+    var rutor = [{ opacity: .2, transform: "translateY(" + (steg > 0 ? 6 : -6) + "px)" }, { opacity: 1, transform: "none" }];
+    [antalText].concat(Array.from(punkter.querySelectorAll(".antal"))).forEach(function (e) {
+      e.style.display = "inline-block";
+      rorelse(e, rutor, 180);
+    });
   }
   ritaIngredienser();
   var portioner = r.portions ? el("div", { class: "portioner" },
@@ -406,6 +506,8 @@ async function receptSida(id, nr) {
   var favorit = el("button", { type: "button", class: "favorit", onclick: function () {
     vaxlaFavorit(r.id);
     ritaFavorit();
+    rorelse(favorit, [{ transform: "scale(.9)" }, { transform: "scale(1.04)" }, { transform: "none" }], 240);
+    notis(lasFavoriter().indexOf(r.id) >= 0 ? "Tillagt i favoriter" : "Borttaget från favoriter");
   } });
   function ritaFavorit() {
     var ar = lasFavoriter().indexOf(r.id) >= 0;
@@ -421,8 +523,9 @@ async function receptSida(id, nr) {
     el("div", { class: "styr" }, portioner, favorit),
     ingredienser.length ? punkter : null,
     r.instructions ? [el("h2", {}, "Gör så här"), el("div", { class: "text" }, r.instructions)] : null,
-    r.images.slice(1).map(function (p) { return el("img", { class: "extra", src: bildUrl(p), alt: r.title, loading: "lazy" }); })),
+    r.images.slice(1).map(function (p) { return bild({ class: "extra", src: bildUrl(p), alt: r.title, loading: "lazy" }); })),
     rad, fel);
+  Array.from(vy.children).forEach(function (e) { tonaIn(e); });
 }
 
 async function andraSida(id, nr) {
@@ -439,6 +542,7 @@ function formSida(gammalt) {
   var taggar = el("input", { id: "taggar", placeholder: "middag, vegetariskt, snabbt" });
   var portioner = el("input", { id: "portioner", type: "number", inputmode: "numeric", min: "1", max: "100", placeholder: "4" });
   var ingrader = el("div");
+  var byggd = false, andrat = false;
   function nyRad(d) {
     var mangd = el("input", { class: "mangd", inputmode: "decimal", maxlength: "12", placeholder: "Mängd", "aria-label": "Mängd" });
     var text = el("input", { class: "vad", maxlength: "200", placeholder: "t.ex. dl mjöl", "aria-label": "Ingrediens" });
@@ -446,13 +550,18 @@ function formSida(gammalt) {
     text.value = d.text;
     var rad = el("div", { class: "ingrad" }, mangd, text,
       el("button", { type: "button", class: "sekundar", "aria-label": "Ta bort raden", onclick: function () {
-        rad.remove();
-        if (!ingrader.children.length) nyRad({ mangd: "", text: "" });
+        this.disabled = true;
+        andrat = true;
+        tonaBort(rad).then(function () {
+          rad.remove();
+          if (!ingrader.children.length) nyRad({ mangd: "", text: "" });
+        });
       } }, "×"));
     // Enter går vidare i listan i stället för att spara receptet.
     mangd.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); text.focus(); } };
     text.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); nyRad({ mangd: "", text: "" }).focus(); } };
     ingrader.append(rad);
+    if (byggd) tonaIn(rad);
     return mangd;
   }
   var steg = el("textarea", { id: "steg", rows: "8", maxlength: "20000" });
@@ -484,20 +593,25 @@ function formSida(gammalt) {
     valda = Array.from(bilder.files).slice(0, plats);
     fel.textContent = bilder.files.length > plats ? "Max " + MAX_BILDER + " bilder. Resten används inte." : "";
     miniatyrer.textContent = "";
-    valda.forEach(function (f) { miniatyrer.append(el("img", { src: URL.createObjectURL(f), alt: "" })); });
+    valda.forEach(function (f) { miniatyrer.append(bild({ src: URL.createObjectURL(f), alt: "" })); });
   }
   bilder.onchange = visaValda;
 
   function visaNuvarande() {
     nuvarande.textContent = "";
     behall.forEach(function (p) {
-      nuvarande.append(el("figure", {},
-        el("img", { src: bildUrl(p), alt: "" }),
+      var figur = el("figure", {},
+        bild({ src: bildUrl(p), alt: "" }),
         el("button", { type: "button", class: "sekundar", onclick: function () {
-          behall.splice(behall.indexOf(p), 1);
-          visaNuvarande();
-          visaValda();
-        } }, "Ta bort")));
+          this.disabled = true;
+          andrat = true;
+          tonaBort(figur).then(function () {
+            behall.splice(behall.indexOf(p), 1);
+            figur.remove();
+            visaValda();
+          });
+        } }, "Ta bort"));
+      nuvarande.append(figur);
     });
   }
   visaNuvarande();
@@ -543,6 +657,7 @@ function formSida(gammalt) {
         link: adress
       }, valda, gammalt, behall);
       recept = [];
+      notis(gammalt ? "Ändringarna är sparade" : "Receptet är sparat");
       if (nr === visning) location.replace("#/r/" + sparat.id);
     } catch (e) {
       fel.textContent = e.message;
@@ -562,9 +677,19 @@ function formSida(gammalt) {
     falt("Bilder (max " + MAX_BILDER + ")", bilder),
     nuvarande,
     miniatyrer, fel,
-    el("div", { class: "rad" }, spara, el("a", { class: "knapp sekundar", href: tillbaka }, "Avbryt")));
+    el("div", { class: "rad" }, spara, el("a", { class: "knapp sekundar", href: tillbaka, onclick: function (ev) {
+      if (!andrat) return;
+      ev.preventDefault();
+      var nr = visning;
+      fraga("Släng ändringarna?", "Det du har skrivit sparas inte.", "Släng", "Fortsätt skriva").then(function (ok) {
+        if (ok && nr === visning) location.replace(tillbaka);
+      });
+    } }, "Avbryt")));
+  form.oninput = function () { andrat = true; };
 
   vy.append(el("h1", {}, gammalt ? "Ändra recept" : "Nytt recept"), form);
+  byggd = true;
+  Array.from(vy.children).forEach(function (e) { tonaIn(e); });
 }
 
 function visa() {
