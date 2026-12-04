@@ -471,7 +471,6 @@ async function receptSida(id, nr) {
     }
   } }, "Ta bort");
   var rad = el("div", { class: "rad" },
-    el("a", { class: "knapp sekundar", href: "#/" }, "Tillbaka"),
     el("a", { class: "knapp sekundar", href: "#/andra/" + r.id }, "Ändra"),
     knapp);
   var fakta = [r.subtitle, tid(r.cook_minutes), r.tags.join(", ")].filter(Boolean).join(" · ");
@@ -503,20 +502,25 @@ async function receptSida(id, nr) {
     el("button", { type: "button", class: "sekundar", "aria-label": "Färre portioner", onclick: function () { andraAntal(-1); } }, "−"),
     antalText,
     el("button", { type: "button", class: "sekundar", "aria-label": "Fler portioner", onclick: function () { andraAntal(1); } }, "+")) : null;
+  // Texten är alltid densamma, så knappen står stilla. Bara stjärnan och färgen ändras.
+  var stjarna = el("span", { class: "stjarna", "aria-hidden": "true" });
   var favorit = el("button", { type: "button", class: "favorit", onclick: function () {
     vaxlaFavorit(r.id);
     ritaFavorit();
-    rorelse(favorit, [{ transform: "scale(.9)" }, { transform: "scale(1.04)" }, { transform: "none" }], 240);
+    rorelse(stjarna, [{ transform: "scale(.6)" }, { transform: "scale(1.3)" }, { transform: "none" }], 260);
     notis(lasFavoriter().indexOf(r.id) >= 0 ? "Tillagt i favoriter" : "Borttaget från favoriter");
-  } });
+  } }, stjarna, "Favorit");
   function ritaFavorit() {
     var ar = lasFavoriter().indexOf(r.id) >= 0;
-    favorit.textContent = ar ? "Ta bort från favoriter" : "Lägg till i favoriter";
+    stjarna.textContent = ar ? "★" : "☆";
+    favorit.classList.toggle("vald", ar);
     favorit.setAttribute("aria-pressed", String(ar));
   }
   ritaFavorit();
   vy.append(el("article", {},
-    r.images.length ? foto(r.images[0], r.title, "hjalte") : null,
+    el("div", { class: r.images.length ? "topp med-bild" : "topp" },
+      r.images.length ? foto(r.images[0], r.title, "hjalte") : null,
+      el("a", { class: "tillbaka", href: "#/", "aria-label": "Tillbaka" })),
     el("h1", {}, r.title),
     fakta ? el("p", { class: "fakta" }, fakta) : null,
     lankRad(r.link),
