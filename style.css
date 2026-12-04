@@ -40,6 +40,8 @@ button:disabled { opacity: .5; }
 .under { color: var(--dov); margin: 0 0 4px; }
 .fakta { color: var(--dov); font-size: .85rem; margin: 4px 0 0; }
 .tom { color: var(--dov); padding: 24px 0; }
+.lank { margin: 14px 0 0; }
+.lank a { color: var(--rod); text-underline-offset: 3px; display: inline-block; padding: 4px 0; }
 
 .bild { width: calc(100% + 36px); margin: 0 -18px 6px; display: block; }
 article { overflow-wrap: anywhere; }

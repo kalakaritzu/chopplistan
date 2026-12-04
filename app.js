@@ -175,6 +175,26 @@ function tid(min) {
   return [h ? h + " h" : "", m ? m + " min" : ""].filter(Boolean).join(" ");
 }
 
+// Gör om det som skrivits till en säker https-adress. "" om fältet är tomt, null om det inte är en länk.
+function lankAdress(text) {
+  text = (text || "").trim();
+  if (!text) return "";
+  if (/\s/.test(text)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = "https://" + text;
+  try {
+    var u = new URL(text);
+    if (u.protocol === "http:") u.protocol = "https:";
+    return u.protocol === "https:" && u.hostname.indexOf(".") > 0 && u.href.length <= 500 ? u.href : null;
+  } catch (e) { return null; }
+}
+
+function lankRad(text) {
+  var adress = lankAdress(text);
+  if (!adress) return null;
+  return el("p", { class: "lank" }, el("a", { href: adress, rel: "noopener noreferrer" },
+    "Öppna länk: " + new URL(adress).hostname.replace(/^www\./, "")));
+}
+
 function visaFel(text, igen) {
   rensa();
   vy.append(el("h1", {}, "Chopplistan"), el("p", { class: "fel" }, text),
@@ -279,6 +299,7 @@ async function receptSida(id, nr) {
     el("h1", {}, r.title),
     r.subtitle ? el("p", { class: "under" }, r.subtitle) : null,
     fakta ? el("p", { class: "fakta" }, fakta) : null,
+    lankRad(r.link),
     ingredienser.length ? [el("h2", {}, "Ingredienser"),
       el("ul", { class: "ingredienser" }, ingredienser.map(function (x) { return el("li", {}, x); }))] : null,
     r.instructions ? [el("h2", {}, "Gör så här"), el("div", { class: "text" }, r.instructions)] : null),
@@ -299,6 +320,7 @@ function formSida(gammalt) {
   var taggar = el("input", { id: "taggar", placeholder: "middag, vegetariskt, snabbt" });
   var ingredienser = el("textarea", { id: "ingredienser", rows: "6", maxlength: "5000", placeholder: "En ingrediens per rad" });
   var steg = el("textarea", { id: "steg", rows: "8", maxlength: "20000" });
+  var lank = el("input", { id: "lank", inputmode: "url", maxlength: "500", autocapitalize: "off", autocomplete: "off", spellcheck: "false", placeholder: "Klistra in en adress (valfritt)" });
   var bilder = el("input", { id: "bilder", type: "file", accept: "image/*", multiple: "" });
   var miniatyrer = el("div", { class: "miniatyrer" });
   var fel = el("p", { class: "fel" });
@@ -315,6 +337,7 @@ function formSida(gammalt) {
     taggar.value = gammalt.tags.join(", ");
     ingredienser.value = gammalt.ingredients;
     steg.value = gammalt.instructions;
+    lank.value = gammalt.link || "";
   }
 
   function visaValda() {
@@ -345,6 +368,8 @@ function formSida(gammalt) {
   var form = el("form", { onsubmit: async function (ev) {
     ev.preventDefault();
     if (!titel.value.trim()) { fel.textContent = "Skriv en titel."; return; }
+    var adress = lankAdress(lank.value);
+    if (adress === null) { fel.textContent = "Länken ser inte ut som en webbadress."; return; }
     var lista = [];
     taggar.value.split(",").forEach(function (t) {
       t = t.trim().toLocaleLowerCase("sv").slice(0, 30);
@@ -361,7 +386,8 @@ function formSida(gammalt) {
         cook_minutes: minuter.value ? Math.round(Number(minuter.value)) : null,
         tags: lista.slice(0, 12),
         ingredients: ingredienser.value.trim(),
-        instructions: steg.value.trim()
+        instructions: steg.value.trim(),
+        link: adress
       }, valda, gammalt, behall);
       recept = [];
       if (nr === visning) location.replace("#/r/" + sparat.id);
@@ -377,6 +403,7 @@ function formSida(gammalt) {
     falt("Taggar (separera med komma)", taggar),
     falt("Ingredienser", ingredienser),
     falt("Gör så här", steg),
+    falt("Länk", lank),
     falt("Bilder (max " + MAX_BILDER + ")", bilder),
     nuvarande,
     miniatyrer, fel,
