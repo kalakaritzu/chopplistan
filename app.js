@@ -477,7 +477,8 @@ async function listSida(nr) {
     if (animera) Array.from(lista.children).slice(0, 8).forEach(function (kort, i) { tonaIn(kort, i * 35); });
   }
   var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
-  vy.append(sokrad, taggRad, lista);
+  var fast = el("div", { class: "fast" }, sokrad, taggRad);
+  vy.append(fast, lista);
   tonaIn(sokrad);
   rita(true);
 }
