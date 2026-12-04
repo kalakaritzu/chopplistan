@@ -877,30 +877,24 @@ function formSida(gammalt) {
   var fore = 0;           // så långt sidan var rullad innan man började skriva
   var skrivSteg = 0;
   var lagst = Infinity;   // sidans minsta höjd medan man skrivit, alltså med tangentbordet uppe
-  var tillbakaTid;
-  function hojd() { return window.visualViewport ? window.visualViewport.height : window.innerHeight; }
-
-  // Rullar mjukt tillbaka och tar sedan bort den extra platsen, så att inget hoppar.
+  // Tar bort den extra platsen och går direkt tillbaka dit man var.
   function slutaLyfta() {
+    clearTimeout(slutaSkriva);
     avbrytLyft();
     lagst = Infinity;
     if (!vy.contains(form) || !vy.classList.contains("skriver")) return;
-    var del = delar[nu];
-    var extra = parseFloat(getComputedStyle(del).paddingBottom) || 0;
-    var mal = skrivSteg === nu ? Math.min(fore, Math.max(0, vy.scrollHeight - extra - vy.clientHeight)) : 0;
-    vy.scrollTo({ top: mal, behavior: "smooth" });
-    tillbakaTid = setTimeout(function () {
-      vy.classList.remove("skriver");
-      vy.scrollTop = mal;
-    }, 320);
+    var mal = skrivSteg === nu ? fore : 0;
+    vy.classList.remove("skriver");
+    vy.scrollTop = mal;
   }
+  function hojd() { return window.visualViewport ? window.visualViewport.height : window.innerHeight; }
 
   // Blir sidan hög igen har tangentbordet stängts, även om fältet fortfarande är valt.
   function nyHojd() {
     var f = skrivfalt();
     if (!f) return;
     var h = hojd();
-    if (h > lagst + 150) { f.blur(); return; }
+    if (h > lagst + 150) { f.blur(); slutaLyfta(); return; }
     lagst = Math.min(lagst, h);
     lyftSnart();
   }
@@ -908,7 +902,6 @@ function formSida(gammalt) {
   form.addEventListener("focusin", function () {
     if (!skrivfalt()) return;
     clearTimeout(slutaSkriva);
-    clearTimeout(tillbakaTid);
     if (!vy.classList.contains("skriver") || skrivSteg !== nu) {
       fore = vy.scrollTop;
       skrivSteg = nu;
@@ -918,9 +911,9 @@ function formSida(gammalt) {
     lyftSnart();
   });
   form.addEventListener("focusout", function () {
-    // Väntar lite, så att ett tryck på en knapp eller nästa fält hinner fram först.
+    // Väntar ett ögonblick, så att ett tryck på en knapp eller nästa fält hinner fram först.
     clearTimeout(slutaSkriva);
-    slutaSkriva = setTimeout(function () { if (!skrivfalt()) slutaLyfta(); }, 250);
+    slutaSkriva = setTimeout(function () { if (!skrivfalt()) slutaLyfta(); }, 150);
   });
   form.addEventListener("click", function (ev) {
     if (ev.target === skrivfalt()) { lagst = Math.min(lagst, hojd()); lyftSnart(); }
