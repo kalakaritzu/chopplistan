@@ -331,7 +331,7 @@ function lamna(mal) {
 
 function rensa() {
   guideBakat = null;
-  vy.onscroll = null;
+  vy.onscroll = window.onresize = null;
   vy.className = "";
   vy.textContent = "";
   vy.scrollTop = 0;
@@ -474,14 +474,20 @@ async function listSida(nr) {
         el("h3", {}, r.title),
         fakta ? el("p", { class: "fakta" }, fakta) : null));
     });
+    toningar();
     // Korten kommer in ett efter ett, men inte medan man skriver i sökfältet.
     if (animera) Array.from(lista.children).slice(0, 8).forEach(function (kort, i) { tonaIn(kort, i * 35); });
   }
   var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
   var fast = el("div", { class: "fast" }, sokrad, taggRad);
-  vy.append(fast, lista);
-  // Toningen under toppen syns bara när något har rullat in under den.
-  vy.onscroll = function () { fast.classList.toggle("rullad", vy.scrollTop > 2); };
+  var toningNer = el("div", { class: "toning-ner", "aria-hidden": "true" });
+  vy.append(fast, lista, toningNer);
+  // Toningarna syns bara när det finns mer att rulla till i den riktningen.
+  function toningar() {
+    fast.classList.toggle("rullad", vy.scrollTop > 2);
+    toningNer.classList.toggle("syns", vy.scrollHeight - vy.clientHeight - vy.scrollTop > 2);
+  }
+  vy.onscroll = window.onresize = toningar;
   tonaIn(sokrad);
   rita(true);
 }
