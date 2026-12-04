@@ -40,6 +40,15 @@ button:disabled { opacity: .5; }
 .under { color: var(--dov); margin: 0 0 4px; }
 .fakta { color: var(--dov); font-size: .85rem; margin: 4px 0 0; }
 .tom { color: var(--dov); padding: 24px 0; }
+.favorit { margin-top: 14px; }
+.etikett { font-size: .9rem; font-weight: bold; margin: 18px 0 6px; }
+.ingrad { display: flex; gap: 6px; margin-bottom: 6px; }
+.ingrad .mangd { width: 82px; flex: none; }
+.ingrad .vad { flex: 1; min-width: 0; }
+.ingrad button { width: 46px; padding: 0; flex: none; }
+.portioner { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.portioner button { width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+.portioner span { min-width: 7.5em; text-align: center; }
 .lank { margin: 14px 0 0; }
 .lank a { color: var(--rod); text-underline-offset: 3px; display: inline-block; padding: 4px 0; }
 
