@@ -310,7 +310,7 @@ window.onpopstate = function () {
   if (stangRuta && !(history.state && history.state.ruta)) stangRuta();
 };
 
-function rensa() { vy.textContent = ""; window.scrollTo(0, 0); }
+function rensa() { vy.textContent = ""; vy.scrollTop = 0; }
 
 function tid(min) {
   if (!min) return "";
