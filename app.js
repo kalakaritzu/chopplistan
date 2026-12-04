@@ -483,6 +483,17 @@ function laggIInkop(r, antal) {
   return fanns;
 }
 
+// Toningarna uppe och nere syns bara när det finns mer att rulla till i den riktningen.
+function kopplaToningar(fast, toningNer, mer) {
+  function toningar() {
+    fast.classList.toggle("rullad", vy.scrollTop > 2);
+    toningNer.classList.toggle("syns", vy.scrollHeight - vy.clientHeight - vy.scrollTop > 2);
+    if (mer) mer();
+  }
+  vy.onscroll = window.onresize = toningar;
+  return toningar;
+}
+
 function inkopSida() {
   rensa();
   var falt = el("input", { maxlength: "200", placeholder: "Lägg till, t.ex. 2 l mjölk", "aria-label": "Ny vara", enterkeyhint: "done", autocomplete: "off" });
@@ -490,6 +501,7 @@ function inkopSida() {
   var varor = el("ul", { class: "varor" });
   var fot = el("div", { class: "rad" });
   var rubrikInfo = el("p", { class: "fakta" });
+  var toningar = function () {};
 
   function rita() {
     var data = lasInkop(), lista = samladeVaror(data);
@@ -534,7 +546,7 @@ function inkopSida() {
     var kvar = lista.filter(function (v) { return !v.klar; }).length;
     rubrikInfo.textContent = !lista.length ? "" : kvar ? kvar + (kvar === 1 ? " vara kvar" : " varor kvar") : "Allt är avbockat";
     fot.textContent = "";
-    if (!lista.length) return;
+    if (!lista.length) { toningar(); return; }
     if (kvar < lista.length) {
       fot.append(el("button", { type: "button", class: "sekundar", onclick: function () {
         var d = lasInkop();
@@ -554,6 +566,7 @@ function inkopSida() {
       sparaInkop({ recept: [], egna: [], klara: [] });
       rita();
     } }, "Töm listan"));
+    toningar();
   }
 
   var form = el("form", { class: "nyvara", onsubmit: function (ev) {
@@ -570,11 +583,17 @@ function inkopSida() {
     if (sist.length) tonaIn(sist[sist.length - 1]);
   } }, falt, el("button", { type: "submit" }, "Lägg till"));
 
-  vy.append(
-    el("div", { class: "topp" }, el("a", { class: "tillbaka", href: "#/", "aria-label": "Tillbaka" })),
-    el("h1", {}, "Inköpslista"), rubrikInfo, form, kallor, varor, fot);
+  // Rubriken och fältet ligger kvar överst, med samma toningar som i receptlistan.
+  var fast = el("div", { class: "fast" },
+    el("div", { class: "listtopp" },
+      el("a", { class: "tillbaka", href: "#/", "aria-label": "Tillbaka" }),
+      el("div", {}, el("h1", {}, "Inköpslista"), rubrikInfo)),
+    form);
+  var toningNer = el("div", { class: "toning-ner", "aria-hidden": "true" });
+  vy.append(fast, kallor, varor, fot, toningNer);
+  toningar = kopplaToningar(fast, toningNer);
   rita();
-  Array.from(vy.children).forEach(function (e) { tonaIn(e); });
+  [fast, kallor, varor, fot].forEach(function (e) { tonaIn(e); });
 }
 
 async function listSida(nr) {
@@ -651,14 +670,10 @@ async function listSida(nr) {
   var fast = el("div", { class: "fast" }, sokrad, taggRad);
   var toningNer = el("div", { class: "toning-ner", "aria-hidden": "true" });
   vy.append(fast, lista, toningNer);
-  // Toningarna syns bara när det finns mer att rulla till i den riktningen.
-  function toningar() {
-    fast.classList.toggle("rullad", vy.scrollTop > 2);
-    toningNer.classList.toggle("syns", vy.scrollHeight - vy.clientHeight - vy.scrollTop > 2);
+  var toningar = kopplaToningar(fast, toningNer, function () {
     taggRad.classList.toggle("mer-vanster", taggRad.scrollLeft > 2);
     taggRad.classList.toggle("mer-hoger", taggRad.scrollWidth - taggRad.clientWidth - taggRad.scrollLeft > 2);
-  }
-  vy.onscroll = window.onresize = toningar;
+  });
   taggRad.onscroll = toningar;
   // Rullar kategoriraden så att den valda hamnar i mitten.
   function centrera(k, satt) {

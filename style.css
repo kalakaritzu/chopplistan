@@ -185,7 +185,10 @@ button:active, .knapp:active { transform: scale(.95); }
 .sokrad .knapp:last-child { padding: 10px 14px; }
 .handla { width: 100%; margin-top: 14px; }
 .visalista { display: block; width: fit-content; margin: 10px auto 0; padding: 4px 0; color: var(--gul); font-size: .9rem; text-underline-offset: 3px; }
-.nyvara { display: flex; gap: 8px; margin: 14px 0 10px; }
+.listtopp { display: flex; align-items: center; gap: 12px; }
+.listtopp .tillbaka { flex: none; }
+.listtopp h1 { margin: 0; font-size: 1.4rem; }
+.nyvara { display: flex; gap: 8px; margin: 12px 0 0; padding-bottom: 10px; }
 .nyvara input { flex: 1; min-width: 0; }
 .kallor { display: flex; flex-wrap: wrap; gap: 8px; }
 .kalla { max-width: 100%; min-height: 34px; gap: 10px; padding: 4px 12px; background: var(--yta); color: var(--dov); font-size: .8rem; font-weight: 400; }
