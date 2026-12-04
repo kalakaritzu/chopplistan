@@ -42,6 +42,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gul); outline-o
 /* Sök, Nytt och filter ligger kvar överst när man rullar. De negativa måtten täcker mains överkant. */
 .fast { position: sticky; top: -14px; z-index: 5; margin: -14px -14px 0; padding: 14px 14px 0; background: var(--bg); }
 .fast .filter { margin-bottom: 0; padding-bottom: 10px; }
+.fast::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 36px; background: linear-gradient(var(--bg) 10%, transparent); pointer-events: none; opacity: 0; transition: opacity .2s var(--ut); }
+.fast.rullad::after { opacity: 1; }
 .sokrad { display: flex; gap: 8px; }
 .sokrad input { flex: 1; min-width: 0; height: 44px; }
 .filter { display: flex; flex-wrap: wrap; column-gap: 20px; margin: 6px 0 12px; }

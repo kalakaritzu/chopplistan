@@ -331,6 +331,7 @@ function lamna(mal) {
 
 function rensa() {
   guideBakat = null;
+  vy.onscroll = null;
   vy.className = "";
   vy.textContent = "";
   vy.scrollTop = 0;
@@ -479,6 +480,8 @@ async function listSida(nr) {
   var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
   var fast = el("div", { class: "fast" }, sokrad, taggRad);
   vy.append(fast, lista);
+  // Toningen under toppen syns bara när något har rullat in under den.
+  vy.onscroll = function () { fast.classList.toggle("rullad", vy.scrollTop > 2); };
   tonaIn(sokrad);
   rita(true);
 }
