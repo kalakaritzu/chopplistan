@@ -436,7 +436,7 @@ async function listSida(nr) {
 
   var knappar = [];
   function filterKnapp(text, arVald, valj) {
-    var k = el("button", { type: "button", onclick: function () { valj(); rita(true); } }, text);
+    var k = el("button", { type: "button", onclick: function () { valj(); rita(true); centrera(k, "smooth"); } }, text);
     knappar.push({ k: k, arVald: arVald });
     taggRad.append(k);
   }
@@ -486,10 +486,19 @@ async function listSida(nr) {
   function toningar() {
     fast.classList.toggle("rullad", vy.scrollTop > 2);
     toningNer.classList.toggle("syns", vy.scrollHeight - vy.clientHeight - vy.scrollTop > 2);
+    taggRad.classList.toggle("mer-vanster", taggRad.scrollLeft > 2);
+    taggRad.classList.toggle("mer-hoger", taggRad.scrollWidth - taggRad.clientWidth - taggRad.scrollLeft > 2);
   }
   vy.onscroll = window.onresize = toningar;
+  taggRad.onscroll = toningar;
+  // Rullar kategoriraden så att den valda hamnar i mitten.
+  function centrera(k, satt) {
+    taggRad.scrollTo({ left: k.offsetLeft - (taggRad.clientWidth - k.offsetWidth) / 2, behavior: satt });
+  }
   tonaIn(sokrad);
   rita(true);
+  var vald = taggRad.querySelector(".vald");
+  if (vald) { centrera(vald, "auto"); toningar(); }
 }
 
 async function hittaRecept(id, nr) {

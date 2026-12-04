@@ -41,7 +41,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gul); outline-o
 /* Listan */
 /* Sök, Nytt och filter ligger kvar överst när man rullar. De negativa måtten täcker mains överkant. */
 .fast { position: sticky; top: -14px; z-index: 5; margin: -14px -14px 0; padding: 14px 14px 0; background: var(--bg); }
-.fast .filter { margin-bottom: 0; padding-bottom: 10px; }
+.fast .filter { margin: 6px -14px 0; padding: 0 14px 10px; }
+/* Kategorierna ligger på en rad som sveps i sidled och tonar ut i den kant där det finns fler. */
+.fast .filter { position: relative; overflow-x: auto; overscroll-behavior-x: contain; --v: 0px; --h: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--v), #000 calc(100% - var(--h)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--v), #000 calc(100% - var(--h)), transparent); }
+.fast .filter.mer-vanster { --v: 36px; }
+.fast .filter.mer-hoger { --h: 36px; }
+.fast .filter button { flex: none; }
 /* Toningarna i bakgrundens färg: tunnas ut snabbt i början och klingar sedan av mjukt. */
 .fast::after, .toning-ner { --riktning: to bottom; height: 40px; pointer-events: none; opacity: 0; transition: opacity .2s var(--ut);
   background: linear-gradient(var(--riktning), var(--bg), color-mix(in srgb, var(--bg) 58%, transparent) 18%, color-mix(in srgb, var(--bg) 28%, transparent) 42%, color-mix(in srgb, var(--bg) 9%, transparent) 70%, transparent); }
@@ -50,7 +57,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gul); outline-o
 .fast.rullad::after, .toning-ner.syns { opacity: 1; }
 .sokrad { display: flex; gap: 8px; }
 .sokrad input { flex: 1; min-width: 0; height: 44px; }
-.filter { display: flex; flex-wrap: wrap; column-gap: 20px; margin: 6px 0 12px; }
+.filter { display: flex; column-gap: 20px; margin: 6px 0 12px; }
 .filter button { background: none; color: var(--dov); font-weight: 400; font-size: .9rem; border-radius: 0; border-bottom: 2px solid transparent; min-height: 38px; padding: 6px 0 2px; }
 .filter button.vald { color: var(--gul); border-bottom-color: var(--gul); }
 
