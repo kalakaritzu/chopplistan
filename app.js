@@ -259,11 +259,10 @@ function visaFel(text, igen) {
     " ", el("a", { class: "knapp sekundar", href: "#/" }, "Till listan"));
 }
 
-// Bild med titeln i en infälld ruta nere till vänster.
-function foto(path, alt, rubrik, fakta, extraKlass) {
+// Bild med rundade hörn. Utan bild blir det en tom yta i samma storlek.
+function foto(path, alt, extraKlass) {
   return el("div", { class: "foto" + (extraKlass ? " " + extraKlass : "") },
-    path ? el("img", { src: bildUrl(path), alt: alt, loading: "lazy" }) : null,
-    el("div", { class: "flik" }, rubrik, fakta ? el("p", { class: "fakta" }, fakta) : null));
+    path ? el("img", { src: bildUrl(path), alt: alt, loading: "lazy" }) : null);
 }
 
 var ENHET = /^(kg|hg|g|ml|cl|dl|l|msk|tsk|krm|st|paket|förp|burkar|burk|klyftor|klyfta|nypor|nypa|skivor|skiva)(?=\s|$)\s*/i;
@@ -335,7 +334,9 @@ async function listSida(nr) {
       var stor = i === 0 || (i === traffar.length - 1 && i % 2 === 1);
       var fakta = [favoriter.indexOf(r.id) >= 0 ? "Favorit" : "", tid(r.cook_minutes), stor ? r.tags.join(", ") : ""].filter(Boolean).join(" · ");
       lista.append(el("a", { class: stor ? "kort stor" : "kort", href: "#/r/" + r.id },
-        foto(r.images[0], "", el("h3", {}, r.title), fakta)));
+        foto(r.images[0], ""),
+        el("h3", {}, r.title),
+        fakta ? el("p", { class: "fakta" }, fakta) : null));
     });
   }
   rita();
@@ -380,7 +381,7 @@ async function receptSida(id, nr) {
     el("a", { class: "knapp sekundar", href: "#/" }, "Tillbaka"),
     el("a", { class: "knapp sekundar", href: "#/andra/" + r.id }, "Ändra"),
     knapp);
-  var fakta = [tid(r.cook_minutes), r.tags.join(", ")].filter(Boolean).join(" · ");
+  var fakta = [r.subtitle, tid(r.cook_minutes), r.tags.join(", ")].filter(Boolean).join(" · ");
   var ingredienser = raderAv(r.ingredients);
   var medSpalt = ingredienser.some(function (x) { return x.indexOf("\t") > 0; });
   var antal = r.portions || 0;
@@ -412,11 +413,10 @@ async function receptSida(id, nr) {
     favorit.setAttribute("aria-pressed", String(ar));
   }
   ritaFavorit();
-  var titel = el("h1", {}, r.title);
   vy.append(el("article", {},
-    r.images.length ? foto(r.images[0], r.title, titel, fakta, "hjalte") :
-      [titel, fakta ? el("p", { class: "fakta" }, fakta) : null],
-    r.subtitle ? el("p", { class: "under" }, r.subtitle) : null,
+    r.images.length ? foto(r.images[0], r.title, "hjalte") : null,
+    el("h1", {}, r.title),
+    fakta ? el("p", { class: "fakta" }, fakta) : null,
     lankRad(r.link),
     el("div", { class: "styr" }, portioner, favorit),
     ingredienser.length ? punkter : null,
@@ -581,6 +581,10 @@ function visa() {
   else if (h.indexOf("#/r/") === 0) receptSida(h.slice(4), nr);
   else listSida(nr);
 }
+
+// Appen färgar telefonens övre och nedre fält efter theme-color, som här följer --bg i style.css.
+document.querySelector('meta[name="theme-color"]').content =
+  getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
 
 window.onhashchange = visa;
 visa();
