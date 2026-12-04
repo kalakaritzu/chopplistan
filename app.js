@@ -359,7 +359,8 @@ function ingrediensRad(rad, faktor, medSpalt) {
   var d = delaRad(rad), n = lasMangd(d.mangd), mangd = n > 0 ? visaMangd(n * faktor) : d.mangd, text = d.text;
   var m = mangd ? ENHET.exec(text) : null;
   if (m) { mangd += " " + m[1]; text = text.slice(m[0].length); }
-  return el("li", {}, medSpalt ? el("span", { class: "antal" }, mangd) : null, el("span", {}, text));
+  return el("li", {}, medSpalt ? el("span", { class: "antal" }, mangd ? el("span", { class: "tal" }, mangd) : null) : null,
+    el("span", {}, text));
 }
 
 async function listSida(nr) {
@@ -492,8 +493,7 @@ async function receptSida(id, nr) {
     antal = nytt;
     ritaIngredienser();
     var rutor = [{ opacity: .2, transform: "translateY(" + (steg > 0 ? 6 : -6) + "px)" }, { opacity: 1, transform: "none" }];
-    [antalText].concat(Array.from(punkter.querySelectorAll(".antal"))).forEach(function (e) {
-      e.style.display = "inline-block";
+    [antalText].concat(Array.from(punkter.querySelectorAll(".tal"))).forEach(function (e) {
       rorelse(e, rutor, 180);
     });
   }
@@ -502,17 +502,14 @@ async function receptSida(id, nr) {
     el("button", { type: "button", class: "sekundar", "aria-label": "Färre portioner", onclick: function () { andraAntal(-1); } }, "−"),
     antalText,
     el("button", { type: "button", class: "sekundar", "aria-label": "Fler portioner", onclick: function () { andraAntal(1); } }, "+")) : null;
-  // Texten är alltid densamma, så knappen står stilla. Bara stjärnan och färgen ändras.
-  var stjarna = el("span", { class: "stjarna", "aria-hidden": "true" });
+  // Texten är alltid densamma, så knappen står stilla. Bara färgen ändras.
   var favorit = el("button", { type: "button", class: "favorit", onclick: function () {
     vaxlaFavorit(r.id);
     ritaFavorit();
-    rorelse(stjarna, [{ transform: "scale(.6)" }, { transform: "scale(1.3)" }, { transform: "none" }], 260);
     notis(lasFavoriter().indexOf(r.id) >= 0 ? "Tillagt i favoriter" : "Borttaget från favoriter");
-  } }, stjarna, "Favorit");
+  } }, "Favorit");
   function ritaFavorit() {
     var ar = lasFavoriter().indexOf(r.id) >= 0;
-    stjarna.textContent = ar ? "★" : "☆";
     favorit.classList.toggle("vald", ar);
     favorit.setAttribute("aria-pressed", String(ar));
   }
