@@ -17,13 +17,12 @@ async function anrop(path, options) {
   options = options || {};
   var headers = Object.assign({ apikey: window.CONFIG.key }, options.headers);
   var svar;
-  var text;
   try {
     svar = await fetch(bas() + path, Object.assign({}, options, { headers: headers }));
-    text = await svar.text();
   } catch (e) {
     throw new Error("Ingen anslutning. Kontrollera internet.");
   }
+  var text = await svar.text();
   var data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
   if (!svar.ok) {
@@ -71,31 +70,8 @@ function bildUrl(path) {
   return bas() + "/storage/v1/object/public/" + BUCKET + "/" + encodeURI(path);
 }
 
-var utanNat = false; // true när det är den sparade listan som visas
-
-function lasSparade() {
-  try {
-    var r = JSON.parse(localStorage.getItem("recept"));
-    return Array.isArray(r) ? r : null;
-  } catch (e) { return null; }
-}
-
-// Hämtar recepten och sparar en kopia. Går det inte att nå databasen används kopian.
 async function hamtaRecept() {
-  var avbryt = new AbortController();
-  var grans = setTimeout(function () { avbryt.abort(); }, 8000);
-  try {
-    recept = await anrop("/rest/v1/recipes?select=*&order=created_at.desc&limit=500", { signal: avbryt.signal });
-    utanNat = false;
-    try { localStorage.setItem("recept", JSON.stringify(recept)); } catch (e) {}
-  } catch (e) {
-    var sparade = e.status && e.status < 500 ? null : lasSparade();
-    if (!sparade) throw e;
-    recept = sparade;
-    utanNat = true;
-  } finally {
-    clearTimeout(grans);
-  }
+  recept = await anrop("/rest/v1/recipes?select=*&order=created_at.desc&limit=500");
 }
 
 function krympBild(fil) {
@@ -271,12 +247,8 @@ function tonaBort(e) {
 
 // Bild som tonar in när den är hämtad.
 function bild(attrs) {
-  // crossorigin gör att bilden kan sparas för användning utan internet, och måste sättas före src.
-  return el("img", Object.assign({
-    crossorigin: "anonymous",
-    onload: function () { this.classList.add("klar"); },
-    onerror: function () { this.classList.add("klar", "saknas"); }
-  }, attrs));
+  var visaBild = function () { this.classList.add("klar"); };
+  return el("img", Object.assign({ onload: visaBild, onerror: visaBild }, attrs));
 }
 
 var notisTid;
@@ -394,35 +366,10 @@ function lankRad(text) {
 
 function visaFel(text, igen) {
   rensa();
-  if (text.indexOf("Ingen anslutning") === 0) {
-    vy.append(el("div", { class: "frankopplad" },
-      el("h1", {}, "Ingen internetanslutning"),
-      el("p", {}, "Det finns inget sparat att visa än. Anslut till internet och försök igen."),
-      el("button", { onclick: igen }, "Försök igen")));
-    return;
-  }
   vy.append(el("p", { class: "fel" }, text),
     el("button", { onclick: igen }, "Försök igen"),
     " ", el("a", { class: "knapp sekundar", href: "#/" }, "Till listan"));
 }
-
-function natRad() {
-  return el("div", { class: "natrad", role: "status" },
-    el("span", {}, "Ingen internetanslutning. Visar sparade recept."),
-    el("button", { type: "button", onclick: function () { provaIgen(true); } }, "Försök igen"));
-}
-
-// Hämtar på nytt när sparade recept visas. Formuläret lämnas i fred.
-async function provaIgen(tryckt) {
-  if (!utanNat && !vy.querySelector(".frankopplad")) return;
-  var nr = visning;
-  try { await hamtaRecept(); } catch (e) { return; }
-  if (nr !== visning || stangRuta || guideBakat) return;
-  if (!utanNat) visa();
-  else if (tryckt) notis("Fortfarande ingen anslutning");
-}
-window.addEventListener("online", function () { provaIgen(); });
-setInterval(function () { if (document.visibilityState === "visible") provaIgen(); }, 15000);
 
 // Bild med rundade hörn. Utan bild blir det en tom yta i samma storlek.
 function foto(path, alt, extraKlass) {
@@ -533,7 +480,7 @@ async function listSida(nr) {
     if (animera) Array.from(lista.children).slice(0, 8).forEach(function (kort, i) { tonaIn(kort, i * 35); });
   }
   var sokrad = el("div", { class: "sokrad" }, falt, el("a", { class: "knapp", href: "#/ny" }, "Nytt"));
-  var fast = el("div", { class: "fast" }, utanNat ? natRad() : null, sokrad, taggRad);
+  var fast = el("div", { class: "fast" }, sokrad, taggRad);
   var toningNer = el("div", { class: "toning-ner", "aria-hidden": "true" });
   vy.append(fast, lista, toningNer);
   // Toningarna syns bara när det finns mer att rulla till i den riktningen.
@@ -635,7 +582,6 @@ async function receptSida(id, nr) {
     favorit.setAttribute("aria-pressed", String(ar));
   }
   ritaFavorit();
-  if (utanNat) vy.append(natRad());
   vy.append(el("article", {},
     el("div", { class: r.images.length ? "topp med-bild" : "topp" },
       r.images.length ? foto(r.images[0], r.title, "hjalte") : null,
@@ -1006,5 +952,8 @@ document.querySelector('meta[name="theme-color"]').content =
 window.onhashchange = visa;
 visa();
 
-// Gör att appen går att öppna utan internet nästa gång.
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+// Städar bort det som den borttagna sparfunktionen lämnade kvar i telefonen.
+localStorage.removeItem("recept");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
+}
