@@ -1126,7 +1126,7 @@ function visa() {
   var nr = ++visning;
   if (!window.CONFIG.url || !window.CONFIG.key) {
     rensa();
-    vy.append(el("h1", {}, "Chopplistan"),
+    vy.append(el("h1", {}, "Matappen"),
       el("p", {}, "Appen är inte kopplad till Supabase än. Fyll i adress och publik nyckel i config.js och bygg om appen."));
     return;
   }
