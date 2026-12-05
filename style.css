@@ -15,8 +15,8 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(255, 255, 255, .08); }
 body { font-family: "DM Sans", Roboto, Arial, sans-serif; margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
 /* Sidan rullar inne i main, så att telefonens rullningslist aldrig syns. */
-html, body { height: 100%; overflow: hidden; }
-main { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 14px max(14px, calc((100% - 640px) / 2)) 48px; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+main { height: 100%; overflow-y: auto; overscroll-behavior: none; padding: 14px max(14px, calc((100% - 640px) / 2)) 48px; }
 * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 h1, h2, h3 { line-height: 1.2; }
@@ -43,7 +43,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gul); outline-o
 .fast { position: sticky; top: -14px; z-index: 5; margin: -14px -14px 0; padding: 14px 14px 0; background: var(--bg); }
 .fast .filter { margin: 6px -14px 0; padding: 0 14px 10px; }
 /* Kategorierna ligger på en rad som sveps i sidled och tonar ut i den kant där det finns fler. */
-.fast .filter { position: relative; overflow-x: auto; overscroll-behavior-x: contain; --v: 0px; --h: 0px;
+.fast .filter { position: relative; overflow-x: auto; overscroll-behavior: none; --v: 0px; --h: 0px;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--v), #000 calc(100% - var(--h)), transparent);
   mask-image: linear-gradient(to right, transparent, #000 var(--v), #000 calc(100% - var(--h)), transparent); }
 .fast .filter.mer-vanster { --v: 36px; }
