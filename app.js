@@ -596,6 +596,33 @@ function inkopSida() {
   [fast, kallor, varor, fot].forEach(function (e) { tonaIn(e); });
 }
 
+// Gör ett tal av ett id, så att samma recept alltid ger samma tal.
+function idTal(id) {
+  var h = 2166136261;
+  for (var i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return (h >>> 0) % 1000;
+}
+
+// Ger varje recept i listan: stor (full bredd) eller liten, och bildens höjd. Två stora i rad förekommer aldrig.
+function radUtseende(lista) {
+  var ut = [], i = 0, foregaendeStor = false;
+  while (i < lista.length) {
+    var tal = idTal(lista[i].id);
+    // En stor rad hamnar aldrig näst sist, då skulle den sista bli en ensam stor bredvid den.
+    var stor = i === 0 || i === lista.length - 1 || (!foregaendeStor && tal % 100 < 30 && i < lista.length - 2);
+    if (stor) {
+      ut.push({ stor: true, hojd: tal % 3 === 0 ? 250 : 220 });
+      i += 1;
+    } else {
+      var hojd = [132, 148, 172][Math.floor(tal / 100) % 3];
+      ut.push({ stor: false, hojd: hojd }, { stor: false, hojd: hojd });
+      i += 2;
+    }
+    foregaendeStor = stor;
+  }
+  return ut;
+}
+
 async function listSida(nr) {
   rensa();
   vy.append(listSkelett());
@@ -649,14 +676,18 @@ async function listSida(nr) {
     if (!traffar.length) lista.append(el("p", { class: "tom kort stor" }, !recept.length ? "Här finns inga recept än." :
       baraFavoriter && !favoriter.length ? "Du har inga favoriter än. Öppna ett recept och lägg till det." :
       "Inget recept matchar sökningen."));
+    // Nyaste först i full bredd. Resten ordnas i rader med en stor eller två små bilder. Receptets id avgör
+    // vilken sorts rad det blir, så att det ser oregelbundet ut men ligger likadant varje gång.
+    var utseende = radUtseende(traffar);
     traffar.forEach(function (r, i) {
-      // Nyaste först i full bredd, resten två i bredd. En ensam sista får också full bredd.
-      var stor = i === 0 || (i === traffar.length - 1 && i % 2 === 1);
+      var stor = utseende[i].stor;
       var fakta = [favoriter.indexOf(r.id) >= 0 ? "Favorit" : "", tid(r.cook_minutes), stor ? r.tags.join(", ") : ""].filter(Boolean).join(" · ");
-      lista.append(el("a", { class: stor ? "kort stor" : "kort", href: "#/r/" + r.id },
+      var kort = el("a", { class: stor ? "kort stor" : "kort", href: "#/r/" + r.id },
         foto(r.images[0], ""),
         el("h3", {}, r.title),
-        fakta ? el("p", { class: "fakta" }, fakta) : null));
+        fakta ? el("p", { class: "fakta" }, fakta) : null);
+      kort.style.setProperty("--hojd", utseende[i].hojd + "px");
+      lista.append(kort);
     });
     toningar();
     // Korten kommer in ett efter ett, men inte medan man skriver i sökfältet.
